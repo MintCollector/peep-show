@@ -2,19 +2,18 @@ import AppKit
 import PeepShowCore
 import SwiftUI
 
-/// The big red warning. Its window is kept out of screen shares and recordings.
+/// The warning banner, styled per level. Its window is kept out of screen shares and recordings.
 @MainActor
 final class WarningBanner {
     private var panel: NSPanel?
     var onDismiss: () -> Void = {}
 
-    func show(_ d: Decision, placement: BannerPlacement, size: BannerSize, flash: Bool) {
+    func show(_ d: Decision, placement: BannerPlacement, style: WarningStyle) {
         guard case let .display(id) = placement,
               let screen = NSScreen.screens.first(where: { $0.displayID == id }) ?? NSScreen.main else { return }
-        let gentle = d.level == .gentle
-        let frame = Self.frame(on: screen, size: gentle ? .medium : size, gentle: gentle)
+        let frame = Self.frame(on: screen, size: style.size, position: style.position)
         let view = BannerView(title: "Private window open", reasons: Describe.reasons(d), apps: Describe.windows(d),
-                              big: !gentle && size != .medium, flash: flash && !gentle,
+                              big: style.size != .medium, flash: style.flash, color: style.color.swiftUI,
                               dismiss: { [weak self] in self?.onDismiss() })
         let p = panel ?? Self.makePanel()
         p.contentView = NSHostingView(rootView: view)
@@ -39,15 +38,18 @@ final class WarningBanner {
         return p
     }
 
-    static func frame(on screen: NSScreen, size: BannerSize, gentle: Bool) -> NSRect {
+    static func frame(on screen: NSScreen, size: BannerSize, position: BannerPosition) -> NSRect {
         let area = screen.visibleFrame
         let (w, h): (CGFloat, CGFloat) = switch size {
         case .medium: (440, 110)
         case .large: (min(720, area.width - 40), 170)
         case .fullWidth: (area.width - 40, 200)
         }
-        let x = gentle ? area.maxX - w - 16 : area.midX - w / 2
-        return NSRect(x: x, y: area.maxY - h - 12, width: w, height: h)
+        return switch position {
+        case .top: NSRect(x: area.midX - w / 2, y: area.maxY - h - 12, width: w, height: h)
+        case .topRight: NSRect(x: area.maxX - w - 16, y: area.maxY - h - 12, width: w, height: h)
+        case .center: NSRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
+        }
     }
 }
 
@@ -57,6 +59,7 @@ private struct BannerView: View {
     let apps: String
     let big: Bool
     let flash: Bool
+    let color: Color
     let dismiss: () -> Void
     @State private var dim = false
 
@@ -75,11 +78,25 @@ private struct BannerView: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.82, green: 0.08, blue: 0.1)))
+        .background(RoundedRectangle(cornerRadius: 18).fill(color))
         .opacity(dim ? 0.55 : 1)
         .onAppear {
             guard flash else { return }
             withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
         }
     }
+}
+
+extension BannerColor {
+    var swiftUI: Color {
+        switch self {
+        case .red: Color(red: 0.82, green: 0.08, blue: 0.1)
+        case .orange: Color(red: 0.93, green: 0.45, blue: 0.05)
+        case .yellow: Color(red: 0.85, green: 0.65, blue: 0.0)
+        case .blue: Color(red: 0.1, green: 0.4, blue: 0.9)
+        case .purple: Color(red: 0.5, green: 0.2, blue: 0.85)
+        }
+    }
+
+    var title: String { rawValue.capitalized }
 }

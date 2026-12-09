@@ -15,8 +15,8 @@ private func freshDefaults() -> UserDefaults {
     #expect(s.levels[.screen] == .full && s.levels[.vnc] == .full)
     #expect(s.levels[.camera] == .full && s.levels[.mic] == .gentle)
     #expect(s.watchedApps == BrowserList.defaultBundleIDs)
-    #expect(s.scanAllApps && s.soundEnabled && s.hapticEnabled && !s.flash && s.startAtLogin)
-    #expect(s.soundName == "Sosumi" && s.bannerSize == .large && s.pausedUntil == nil)
+    #expect(s.scanAllApps && s.soundEnabled && s.hapticEnabled && s.startAtLogin)
+    #expect(s.soundName == "Sosumi" && s.pausedUntil == nil)
 }
 
 @Test func settingsRoundTripThroughStore() {

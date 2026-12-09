@@ -17,10 +17,10 @@ public enum AudioRoute: Sendable { case headphones, speakers, unknown }
 public enum AlertOutput: Equatable, Sendable { case sound, haptic, none }
 
 public enum AlertOutputChooser {
-    /// No app can keep its sound out of a call: sound only goes to headphones, and never while a
+    /// Only levels whose style asks for an alert. No app can keep its sound out of a call: sound only goes to headphones, and never while a
     /// screen share might be carrying the computer's sound.
     public static func choose(level: Level, settings: Settings, route: AudioRoute, snapshot: Snapshot) -> AlertOutput {
-        guard level == .full else { return .none }
+        guard level > .none, settings.style(for: level).alert else { return .none }
         let shareMayCarrySound = snapshot.isSharingScreen && snapshot.shareAudio != false
         if settings.soundEnabled, route == .headphones, !shareMayCarrySound { return .sound }
         return settings.hapticEnabled ? .haptic : .none

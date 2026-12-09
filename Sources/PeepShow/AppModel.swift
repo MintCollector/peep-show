@@ -32,6 +32,7 @@ final class AppModel: ObservableObject {
     private var pauseTimer: Timer?
     private var screenMonitor: ScreenShareMonitor?
     private var testUntil: Date?
+    private var testLevel: Level = .full
     private var lastLiveCount = -1
     private var previousSnapshotLiveEmpty = true
     /// Called when the banner can't be shown safely and the menu should open instead.
@@ -119,7 +120,8 @@ final class AppModel: ObservableObject {
 
     func pause(until: Date?) { update { $0.pausedUntil = until } }
 
-    func testWarning() {
+    func testWarning(level: Level = .full) {
+        testLevel = level
         testUntil = Date().addingTimeInterval(5)
         refresh()
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.1) { [weak self] in self?.refresh() }
@@ -140,7 +142,7 @@ final class AppModel: ObservableObject {
                             shareAudio: screen.shareAudio, screenDetectionDegraded: screen.degraded)
         var next = engine.evaluate(snapshot, settings: settings, now: Date())
         if let until = testUntil, until > Date() {
-            next = Decision(level: .full, reasons: [LiveSensor(sensor: .screen, app: "Test")],
+            next = Decision(level: testLevel, reasons: [LiveSensor(sensor: .screen, app: "Test")],
                             privateWindows: [PrivateWindow(bundleID: "test", appName: "Test", windowKey: "test", displayID: nil)])
         }
         let previous = decision
@@ -167,7 +169,7 @@ final class AppModel: ObservableObject {
         if case .menuOnly = placement {
             banner.hide()
         } else {
-            banner.show(d, placement: placement, size: settings.bannerSize, flash: settings.flash)
+            banner.show(d, placement: placement, style: settings.style(for: d.level))
         }
         // Alert once per new situation, not on every refresh.
         let isNew = previous.level < d.level || !Set(d.reasons).isSubset(of: Set(previous.reasons))

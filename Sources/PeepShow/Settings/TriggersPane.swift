@@ -46,12 +46,12 @@ private struct TriggerCard: View {
             }
             if enabled.wrappedValue {
                 Picker("Warning", selection: level) {
-                    Text("Full alarm").tag(Level.full)
-                    Text("Gentle").tag(Level.gentle)
+                    Text("Full alarm (\(model.settings.style(for: .full).color.title))").tag(Level.full)
+                    Text("Gentle (\(model.settings.style(for: .gentle).color.title))").tag(Level.gentle)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(maxWidth: 220)
+                .frame(maxWidth: 320)
                 .padding(.leading, 46)
             }
         }

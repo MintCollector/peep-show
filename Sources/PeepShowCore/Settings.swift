@@ -6,6 +6,29 @@ public enum Level: Int, Codable, Comparable, Sendable {
 }
 
 public enum BannerSize: String, Codable, CaseIterable, Sendable { case medium, large, fullWidth }
+public enum BannerPosition: String, Codable, CaseIterable, Sendable { case top, topRight, center }
+public enum BannerColor: String, Codable, CaseIterable, Sendable { case red, orange, yellow, blue, purple }
+
+/// How one warning level looks and whether it makes a sound or buzz.
+public struct WarningStyle: Codable, Equatable, Sendable {
+    public var color: BannerColor
+    public var size: BannerSize
+    public var position: BannerPosition
+    public var flash: Bool
+    /// Sound (headphones only) or trackpad buzz when this level appears.
+    public var alert: Bool
+
+    public init(color: BannerColor, size: BannerSize, position: BannerPosition, flash: Bool, alert: Bool) {
+        self.color = color
+        self.size = size
+        self.position = position
+        self.flash = flash
+        self.alert = alert
+    }
+
+    public static let gentle = WarningStyle(color: .orange, size: .large, position: .top, flash: false, alert: false)
+    public static let full = WarningStyle(color: .red, size: .large, position: .top, flash: false, alert: true)
+}
 
 /// Everything the person can change. Stored as JSON; keys missing from a stored blob
 /// fall back to the defaults one by one, so new settings never wipe old ones.
@@ -21,8 +44,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var soundEnabled: Bool
     public var soundName: String
     public var hapticEnabled: Bool
-    public var flash: Bool
-    public var bannerSize: BannerSize
+    /// The look of each warning level.
+    public var styles: [Level: WarningStyle]
     public var startAtLogin: Bool
     public var pausedUntil: Date?
 
@@ -37,14 +60,13 @@ public struct Settings: Codable, Equatable, Sendable {
         soundEnabled: true,
         soundName: "Sosumi",
         hapticEnabled: true,
-        flash: false,
-        bannerSize: .large,
+        styles: [.gentle: .gentle, .full: .full],
         startAtLogin: true,
         pausedUntil: nil)
 
     public init(enabled: [Sensor: Bool], levels: [Sensor: Level], watchedApps: [String], scanAllApps: Bool,
                 markers: [WindowMarker], ignoredApps: [String], leakyApps: [String], soundEnabled: Bool,
-                soundName: String, hapticEnabled: Bool, flash: Bool, bannerSize: BannerSize,
+                soundName: String, hapticEnabled: Bool, styles: [Level: WarningStyle],
                 startAtLogin: Bool, pausedUntil: Date?) {
         self.enabled = enabled
         self.levels = levels
@@ -56,15 +78,14 @@ public struct Settings: Codable, Equatable, Sendable {
         self.soundEnabled = soundEnabled
         self.soundName = soundName
         self.hapticEnabled = hapticEnabled
-        self.flash = flash
-        self.bannerSize = bannerSize
+        self.styles = styles
         self.startAtLogin = startAtLogin
         self.pausedUntil = pausedUntil
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, levels, watchedApps, scanAllApps, markers, ignoredApps, leakyApps, soundEnabled,
-             soundName, hapticEnabled, flash, bannerSize, startAtLogin, pausedUntil
+             soundName, hapticEnabled, styles, startAtLogin, pausedUntil
     }
 
     public init(from decoder: Decoder) throws {
@@ -83,14 +104,17 @@ public struct Settings: Codable, Equatable, Sendable {
         soundEnabled = get(.soundEnabled, d.soundEnabled)
         soundName = get(.soundName, d.soundName)
         hapticEnabled = get(.hapticEnabled, d.hapticEnabled)
-        flash = get(.flash, d.flash)
-        bannerSize = get(.bannerSize, d.bannerSize)
+        styles = get(.styles, d.styles)
         startAtLogin = get(.startAtLogin, d.startAtLogin)
         pausedUntil = try? c.decodeIfPresent(Date.self, forKey: .pausedUntil)
     }
 }
 
 extension Settings {
+    public func style(for level: Level) -> WarningStyle {
+        styles[level] ?? (level == .gentle ? .gentle : .full)
+    }
+
     /// When the current pause ends, or nil when not paused.
     public func pauseEnd(now: Date) -> Date? {
         guard let until = pausedUntil, until > now else { return nil }

@@ -4,6 +4,12 @@ import SwiftUI
 
 struct WarningPane: View {
     @ObservedObject var model: AppModel
+    @State private var editing: Level = .full
+
+    private var style: Binding<WarningStyle> {
+        Binding(get: { model.settings.style(for: editing) },
+                set: { v in model.update { $0.styles[editing] = v } })
+    }
 
     private var sounds: [String] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: "/System/Library/Sounds")) ?? []
@@ -12,22 +18,65 @@ struct WarningPane: View {
 
     var body: some View {
         Pane {
-            PaneHeader(title: "Warning", subtitle: "How the banner looks and sounds. Screen shares never see it.")
+            PaneHeader(title: "Warning", subtitle: "How each level looks and sounds. Screen shares never see it.")
 
-            VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionLabel(text: "Banner size")
-                HStack(spacing: Theme.Space.m) {
-                    ForEach(BannerSize.allCases, id: \.self) { size in
-                        SizeChoice(size: size, selected: model.settings.bannerSize == size) {
-                            model.update { $0.bannerSize = size }
+            Picker("Level", selection: $editing) {
+                Text("Full alarm").tag(Level.full)
+                Text("Gentle").tag(Level.gentle)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 300)
+
+            StylePreview(style: style.wrappedValue)
+
+            Card {
+                HStack {
+                    Text("Colour").font(.headline)
+                    Spacer()
+                    ForEach(BannerColor.allCases, id: \.self) { c in
+                        Button { style.wrappedValue.color = c } label: {
+                            Circle().fill(c.swiftUI).frame(width: 24, height: 24)
+                                .overlay(Circle().strokeBorder(.primary, lineWidth: style.wrappedValue.color == c ? 2.5 : 0).padding(-4))
                         }
+                        .buttonStyle(.plain).help(c.title).padding(.horizontal, 4)
                     }
+                }
+                Divider()
+                HStack {
+                    Text("Size").font(.headline)
+                    Spacer()
+                    Picker("Size", selection: style.size) {
+                        Text("Medium").tag(BannerSize.medium)
+                        Text("Large").tag(BannerSize.large)
+                        Text("Full width").tag(BannerSize.fullWidth)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 300)
+                }
+                Divider()
+                HStack {
+                    Text("Position").font(.headline)
+                    Spacer()
+                    Picker("Position", selection: style.position) {
+                        Text("Top").tag(BannerPosition.top)
+                        Text("Top right").tag(BannerPosition.topRight)
+                        Text("Centre").tag(BannerPosition.center)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 300)
+                }
+                Divider()
+                SwitchRow(title: "Flash", detail: "The banner pulses so it’s hard to miss.", isOn: style.flash)
+                Divider()
+                SwitchRow(title: "Sound or buzz", detail: "Alert when this level appears, using the settings below.", isOn: style.alert)
+                HStack {
+                    Spacer()
+                    Button("Test \(editing == .full ? "Full Alarm" : "Gentle")") { model.testWarning(level: editing) }
+                        .buttonStyle(.borderedProminent).tint(style.wrappedValue.color.swiftUI)
                 }
             }
 
+            SectionLabel(text: "Sound and buzz")
             Card {
-                SwitchRow(title: "Flash", detail: "The full alarm pulses so it’s hard to miss.", isOn: model.binding(\.flash))
-                Divider()
                 SwitchRow(title: "Sound", detail: "Only through headphones, and never while a share may carry your sound.",
                           isOn: model.binding(\.soundEnabled))
                 if model.settings.soundEnabled {
@@ -67,60 +116,51 @@ struct WarningPane: View {
                 }
             }
 
-            HStack {
-                Spacer()
-                Button("Test Warning") { model.testWarning() }
-                    .buttonStyle(.borderedProminent).tint(Theme.Brand.red).controlSize(.large)
-            }
         }
     }
 
 }
 
-/// A mini screen with the banner drawn at that size.
-private struct SizeChoice: View {
-    let size: BannerSize
-    let selected: Bool
-    let pick: () -> Void
-
-    private var title: String {
-        switch size {
-        case .medium: "Medium"
-        case .large: "Large"
-        case .fullWidth: "Full width"
-        }
-    }
+/// A mini screen with the banner drawn as it will appear.
+private struct StylePreview: View {
+    let style: WarningStyle
+    @State private var dim = false
 
     private var width: CGFloat {
-        switch size {
-        case .medium: 0.45
-        case .large: 0.7
+        switch style.size {
+        case .medium: 0.4
+        case .large: 0.62
         case .fullWidth: 0.94
         }
     }
 
     var body: some View {
-        Button(action: pick) {
-            VStack(spacing: Theme.Space.s) {
-                ZStack(alignment: .top) {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(LinearGradient(colors: [Color.indigo.opacity(0.35), Color.purple.opacity(0.25)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                    GeometryReader { g in
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Theme.Brand.red)
-                            .frame(width: g.size.width * width, height: size == .medium ? 14 : 20)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 10)
-                    }
-                }
-                .frame(height: 96)
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 3 : 1))
-                Text(title).font(.callout.weight(selected ? .semibold : .regular))
+        GeometryReader { g in
+            let w = g.size.width * width
+            let h: CGFloat = style.size == .medium ? 26 : 38
+            let x: CGFloat = switch style.position {
+            case .top, .center: (g.size.width - w) / 2
+            case .topRight: g.size.width - w - 10
+            }
+            let y: CGFloat = style.position == .center ? (g.size.height - h) / 2 : 10
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.indigo.opacity(0.35), Color.purple.opacity(0.25)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(style.color.swiftUI)
+                    .overlay(HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                        Text("Private window open").fontWeight(.heavy)
+                    }.font(.system(size: style.size == .medium ? 10 : 13)).foregroundStyle(.white))
+                    .frame(width: w, height: h)
+                    .opacity(style.flash && dim ? 0.55 : 1)
+                    .offset(x: x, y: y)
             }
         }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
+        .frame(height: 150)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
+        }
     }
 }
