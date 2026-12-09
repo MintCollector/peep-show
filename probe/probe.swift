@@ -106,10 +106,56 @@ func procName(_ pid: String) -> String {
 
 // MARK: - Screen sharing
 
-/// While anything records or shares the screen, WindowServer draws the purple
-/// menu-bar dot as windows named "StatusIndicator". The mic dot does not use
-/// that name. Undocumented: found by testing on macOS 27.0.1.
-func screenIndicatorWindows() -> Int {
+/// Control Center logs every change to the menu-bar privacy dots, by type
+/// and app: "Active activity attributions changed to ["cam:com.apple.PhotoBooth",
+/// "scr:System"]". Types seen: cam, mic, scr. An empty list means all off.
+/// Undocumented: found by testing on macOS 27.2.1. No sudo needed.
+let attributionPredicate = "process == \"ControlCenter\" AND category == \"sensor-indicators\" " +
+    "AND eventMessage BEGINSWITH \"Active activity attributions changed\""
+
+func parseAttributions(_ line: String) -> [String]? {
+    guard let r = line.range(of: "changed to [") else { return nil }
+    let body = line[r.upperBound...].prefix { $0 != "]" }
+    return body.split(separator: "\"", omittingEmptySubsequences: false).enumerated().filter { $0.offset % 2 == 1 }.map { String($0.element) }
+}
+
+/// Latest attributions from the log history (for a one-off snapshot).
+func lastAttributions() -> [String] {
+    let out = sh("/usr/bin/log show --style compact --last 1d --predicate '\(attributionPredicate)'")
+    return out.split(separator: "\n").reversed().lazy.compactMap { parseAttributions(String($0)) }.first ?? []
+}
+
+/// Keeps `current` up to date from a live log stream (for --watch).
+final class AttributionWatcher: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: [String]
+    var current: [String] { lock.lock(); defer { lock.unlock() }; return value }
+
+    init() {
+        value = lastAttributions()
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+        p.arguments = ["stream", "--style", "compact", "--predicate", attributionPredicate]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        var buffer = ""
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+            buffer += String(decoding: h.availableData, as: UTF8.self)
+            while let nl = buffer.firstIndex(of: "\n") {
+                let line = String(buffer[..<nl]); buffer.removeSubrange(...nl)
+                if let a = parseAttributions(line), let self {
+                    self.lock.lock(); self.value = a; self.lock.unlock()
+                }
+            }
+        }
+        try? p.run()
+    }
+}
+
+/// Fallback: while any privacy dot shows, WindowServer draws it as windows
+/// named "StatusIndicator". Same for camera and screen, so it can't tell which.
+func indicatorWindows() -> Int {
     guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
             as? [[String: Any]] else { return 0 }
     return list.filter {
@@ -138,7 +184,7 @@ func vncPeers() -> [String] {
 
 // MARK: - Output
 
-func snapshot() -> [String: Any] {
+func snapshot(_ attributions: [String]) -> [String: Any] {
     let cams = cameras(), ms = mics()
     return [
         "camera": cams.contains { $0.inUse },
@@ -147,7 +193,9 @@ func snapshot() -> [String: Any] {
         "micDevices": ms.map { ["name": $0.name, "inUse": $0.inUse] },
         "micApps": micApps(),
         "vncPeers": vncPeers(),
-        "screenRecording": screenIndicatorWindows() > 0,
+        "screenRecording": attributions.contains { $0.hasPrefix("scr:") },
+        "indicators": attributions,
+        "indicatorShowing": indicatorWindows() > 0,
     ]
 }
 
@@ -158,13 +206,15 @@ func line(_ s: [String: Any]) -> String {
     let vnc = (s["vncPeers"] as! [String]).joined(separator: ", ")
     let t = ISO8601DateFormatter().string(from: Date())
     let scr = (s["screenRecording"] as! Bool) ? "ON " : "off"
-    return "\(t) camera=\(cam) mic=\(mic) screen=\(scr) micApps=[\(apps)] vnc=[\(vnc)]"
+    let ind = (s["indicators"] as! [String]).joined(separator: ", ")
+    return "\(t) camera=\(cam) mic=\(mic) screen=\(scr) dots=[\(ind)] micApps=[\(apps)] vnc=[\(vnc)]"
 }
 
 if CommandLine.arguments.contains("--watch") {
     setvbuf(stdout, nil, _IOLBF, 0)
-    while true { print(line(snapshot())); sleep(1) }
+    let watcher = AttributionWatcher()
+    while true { print(line(snapshot(watcher.current))); sleep(1) }
 } else {
-    let data = try! JSONSerialization.data(withJSONObject: snapshot(), options: [.prettyPrinted, .sortedKeys])
+    let data = try! JSONSerialization.data(withJSONObject: snapshot(lastAttributions()), options: [.prettyPrinted, .sortedKeys])
     print(String(decoding: data, as: UTF8.self))
 }
