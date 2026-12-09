@@ -12,6 +12,7 @@ final class Dump: @unchecked Sendable {
     var route: AudioRoute = .unknown
     var screen = ScreenShareState()
     var vnc = false
+    var privateWindows: [PrivateWindow] = []
 
     func update(_ change: (Dump) -> Void) {
         lock.lock()
@@ -20,7 +21,8 @@ final class Dump: @unchecked Sendable {
         let line = "\(ISO8601DateFormatter().string(from: Date())) camera=\(camera ? "on" : "off") mic=[\(apps)] route=\(route) " +
             "dots=[\(screen.attributions.map { "\($0.sensor):\($0.app)" }.joined(separator: ", "))] " +
             "display=\(screen.shareFilter.map { "\($0.displayID) shareAll=\($0.shareAll)" } ?? "-") " +
-            "audio=\(screen.shareAudio.map(String.init) ?? "-") degraded=\(screen.degraded) vnc=\(vnc)"
+            "audio=\(screen.shareAudio.map(String.init) ?? "-") degraded=\(screen.degraded) vnc=\(vnc) " +
+            "private=[\(privateWindows.map { "\($0.appName)@\($0.displayID.map(String.init) ?? "?")" }.joined(separator: ", "))]"
         lock.unlock()
         print(line)
     }
@@ -39,12 +41,15 @@ if let pid = ProcessInfo.processInfo.environment["PEEPSHOW_PRINT_LOG_PID"], pid 
         print("log-pid=\(screen.controlCenterStream?.pid ?? 0)")
     }
 }
+print("accessibility=\(AccessibilityPermission.isGranted)")
+let scanner = PrivateWindowScanner(settings: { Settings.defaults }) { w in dump.update { $0.privateWindows = w } }
+scanner.start()
 camera.start()
 mic.start()
 route.start()
 
 if CommandLine.arguments.contains("--watch") {
-    dispatchMain()
+    RunLoop.main.run()
 } else {
-    Thread.sleep(forTimeInterval: 6)
+    RunLoop.main.run(until: Date().addingTimeInterval(6))
 }

@@ -1,0 +1,110 @@
+import AppKit
+import ApplicationServices
+import PeepShowCore
+
+/// Finds private browser windows by reading each watched app's windows through Accessibility.
+/// Rescans on window created / closed / retitled and on app launch / quit. Use from the main
+/// thread (AX observers run on the main run loop). Never launches an app.
+public final class PrivateWindowScanner: @unchecked Sendable {
+    private let settings: @Sendable () -> Settings
+    private let onChange: @Sendable ([PrivateWindow]) -> Void
+    private var observers: [pid_t: AXObserver] = [:]
+    private var watchedWindows: Set<CFHashCode> = []
+    private var current: [PrivateWindow]?
+    private var pending = false
+
+    public init(settings: @escaping @Sendable () -> Settings, onChange: @escaping @Sendable ([PrivateWindow]) -> Void) {
+        self.settings = settings
+        self.onChange = onChange
+    }
+
+    public func start() {
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.scheduleRescan() }
+        }
+        rescan()
+    }
+
+    /// Coalesces bursts of AX notifications into one scan.
+    func scheduleRescan() {
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.pending = false
+            self?.rescan()
+        }
+    }
+
+    public func rescan() {
+        let s = settings()
+        let apps = NSWorkspace.shared.runningApplications.filter { app in
+            app.activationPolicy == .regular && !app.isTerminated &&
+                (s.scanAllApps || app.bundleIdentifier.map(s.watchedApps.contains) == true)
+        }
+        let pids = Set(apps.map(\.processIdentifier))
+        for pid in observers.keys where !pids.contains(pid) { observers[pid] = nil }
+
+        var found: [PrivateWindow] = []
+        for app in apps {
+            let pid = app.processIdentifier
+            let appElement = AXUIElementCreateApplication(pid)
+            observe(pid: pid, app: appElement)
+            let windows = copy(appElement, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            for (i, w) in windows.enumerated() {
+                watchDestroyed(w, pid: pid)
+                let title = copy(w, kAXTitleAttribute) as? String
+                let identifier = copy(w, kAXIdentifierAttribute) as? String
+                guard PrivateWindowMatcher.isPrivate(title: title, identifier: identifier, markers: s.markers) else { continue }
+                found.append(PrivateWindow(bundleID: app.bundleIdentifier ?? "pid-\(pid)",
+                                           appName: app.localizedName ?? "App",
+                                           windowKey: identifier ?? "\(pid)-\(i)",
+                                           displayID: display(of: w)))
+            }
+        }
+        if found != current {
+            current = found
+            onChange(found)
+        }
+    }
+
+    private func observe(pid: pid_t, app: AXUIElement) {
+        guard observers[pid] == nil else { return }
+        var observer: AXObserver?
+        let callback: AXObserverCallback = { _, _, _, refcon in
+            guard let refcon else { return }
+            Unmanaged<PrivateWindowScanner>.fromOpaque(refcon).takeUnretainedValue().scheduleRescan()
+        }
+        guard AXObserverCreate(pid, callback, &observer) == .success, let observer else { return }
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        for n in [kAXWindowCreatedNotification, kAXTitleChangedNotification, kAXFocusedWindowChangedNotification] {
+            AXObserverAddNotification(observer, app, n as CFString, me)
+        }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+        observers[pid] = observer
+    }
+
+    private func watchDestroyed(_ window: AXUIElement, pid: pid_t) {
+        guard let observer = observers[pid], watchedWindows.insert(CFHash(window)).inserted else { return }
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        AXObserverAddNotification(observer, window, kAXUIElementDestroyedNotification as CFString, me)
+        AXObserverAddNotification(observer, window, kAXTitleChangedNotification as CFString, me)
+    }
+
+    private func copy(_ element: AXUIElement, _ attribute: String) -> AnyObject? {
+        var value: AnyObject?
+        return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
+    }
+
+    private func display(of window: AXUIElement) -> UInt32? {
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard let p = copy(window, kAXPositionAttribute), let s = copy(window, kAXSizeAttribute),
+              AXValueGetValue(p as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+        var id: CGDirectDisplayID = 0
+        var count: UInt32 = 0
+        let centre = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+        guard CGGetDisplaysWithPoint(centre, 1, &id, &count) == .success, count > 0 else { return nil }
+        return id
+    }
+}
