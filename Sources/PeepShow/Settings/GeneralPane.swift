@@ -6,46 +6,56 @@ struct GeneralPane: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        Form {
-            Section("Startup") {
-                Toggle("Start Peep Show at login", isOn: Binding(
-                    get: { model.settings.startAtLogin },
-                    set: { v in model.setStartAtLogin(v) }))
-                if let problem = model.loginItemProblem {
-                    Text(problem).foregroundStyle(.secondary)
-                }
-            }
-            Section("Pause") {
-                if let until = model.settings.pausedUntil, until > Date() {
-                    HStack {
-                        Text("Paused until \(until.formatted(date: .abbreviated, time: .shortened))")
-                        Spacer()
-                        Button("Resume") { model.pause(until: nil) }
+        Pane {
+            PaneHeader(title: "General", subtitle: "Startup, pausing and permissions.")
+
+            Card {
+                HStack(spacing: Theme.Space.m) {
+                    IconTile(symbol: "hand.raised.fill", tint: .blue, size: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Accessibility").font(.headline)
+                        Text("Lets Peep Show read browser window titles. Nothing is stored or sent.")
+                            .font(.callout).foregroundStyle(.secondary)
                     }
-                } else {
-                    HStack {
-                        Button("15 Minutes") { model.pause(until: Date().addingTimeInterval(15 * 60)) }
-                        Button("1 Hour") { model.pause(until: Date().addingTimeInterval(3600)) }
-                        Button("Until Tomorrow") {
-                            model.pause(until: Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400)))
-                        }
-                    }
-                }
-            }
-            Section {
-                HStack {
-                    Image(systemName: model.accessibilityGranted ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .foregroundStyle(model.accessibilityGranted ? .green : .red)
-                    Text("Accessibility")
                     Spacer()
-                    Button("Open System Settings") { AccessibilityPermission.openSettings() }
+                    if model.accessibilityGranted {
+                        Pill(text: "Allowed", tint: Theme.Tint.ok)
+                    } else {
+                        Button("Allow…") { AccessibilityPermission.openSettings() }.buttonStyle(.borderedProminent)
+                    }
                 }
-            } header: {
-                Text("Permissions")
-            } footer: {
-                Text("Needed to see which browser windows are private.").foregroundStyle(.secondary)
+            }
+
+            Card {
+                SwitchRow(title: "Start at login",
+                          detail: model.loginItemProblem ?? "Peep Show starts quietly in the menu bar.",
+                          isOn: Binding(get: { model.settings.startAtLogin }, set: { model.setStartAtLogin($0) }),
+                          detailTint: model.loginItemProblem == nil ? .secondary : Theme.Tint.attention)
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                SectionLabel(text: "Pause")
+                Card {
+                    if let until = model.settings.pausedUntil, until > Date() {
+                        HStack {
+                            Image(systemName: "pause.circle.fill").font(.title2).foregroundStyle(.secondary)
+                            Text("Paused until \(until.formatted(date: .abbreviated, time: .shortened))").font(.headline)
+                            Spacer()
+                            Button("Resume Now") { model.pause(until: nil) }.buttonStyle(.borderedProminent)
+                        }
+                    } else {
+                        Text("No warnings for a while. Detection keeps running.").font(.callout).foregroundStyle(.secondary)
+                        HStack(spacing: Theme.Space.s) {
+                            Button("15 minutes") { model.pause(until: Date().addingTimeInterval(15 * 60)) }
+                            Button("1 hour") { model.pause(until: Date().addingTimeInterval(3600)) }
+                            Button("Until tomorrow") {
+                                model.pause(until: Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400)))
+                            }
+                        }
+                        .controlSize(.large)
+                    }
+                }
             }
         }
-        .formStyle(.grouped)
     }
 }

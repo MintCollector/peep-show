@@ -7,6 +7,10 @@ import PeepShowSystem
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static func main() {
         let app = NSApplication.shared
+        if let dir = ProcessInfo.processInfo.environment["PEEPSHOW_SNAPSHOT_DIR"] {
+            app.setActivationPolicy(.accessory)
+            MainActor.assumeIsolated { Snapshots.run(into: dir) }
+        }
         let delegate = AppDelegate()
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
@@ -27,5 +31,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.menu.updateIcon() }
             .store(in: &bag)
         model.start()
+    }
+
+    /// Opening Peep Show again (Spotlight, Finder, `open`) shows Settings, so it's reachable even
+    /// when a menu bar manager hides the icon.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        settingsWindow.show()
+        return false
     }
 }

@@ -14,7 +14,7 @@ INSTALL_DIR ?= $(HOME)/Applications
 APP         := build/Peep Show.app
 BIN         := .build/release
 
-.PHONY: help test build app cert sign install dump clean probe watch
+.PHONY: help test build app cert sign install dump clean probe watch snapshots
 
 help:
 	@sed -n '1,10p' Makefile | sed 's/^# \{0,1\}//'
@@ -64,3 +64,9 @@ probe: build/probe
 
 watch: build/probe
 	build/probe --watch
+
+# Render every Settings pane in light and dark mode to build/snapshots.
+snapshots:
+	swift build --product $(APP_NAME)
+	rm -rf build/snapshots
+	PEEPSHOW_SNAPSHOT_DIR=$(CURDIR)/build/snapshots .build/debug/$(APP_NAME)
