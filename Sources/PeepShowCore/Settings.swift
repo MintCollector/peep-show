@@ -28,9 +28,9 @@ public struct Settings: Codable, Equatable, Sendable {
 
     public static let defaults = Settings(
         enabled: Dictionary(uniqueKeysWithValues: Sensor.allCases.map { ($0, true) }),
-        levels: [.screen: .full, .vnc: .full, .camera: .gentle, .mic: .gentle],
+        levels: [.screen: .full, .vnc: .full, .camera: .full, .mic: .gentle],
         watchedApps: BrowserList.defaultBundleIDs,
-        scanAllApps: false,
+        scanAllApps: true,
         markers: PrivateWindowMatcher.defaultMarkers,
         ignoredApps: [],
         leakyApps: [],

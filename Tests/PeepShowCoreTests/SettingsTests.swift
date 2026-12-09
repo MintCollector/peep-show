@@ -13,9 +13,9 @@ private func freshDefaults() -> UserDefaults {
     let s = Settings.defaults
     #expect(Sensor.allCases.allSatisfy { s.enabled[$0] == true })
     #expect(s.levels[.screen] == .full && s.levels[.vnc] == .full)
-    #expect(s.levels[.camera] == .gentle && s.levels[.mic] == .gentle)
+    #expect(s.levels[.camera] == .full && s.levels[.mic] == .gentle)
     #expect(s.watchedApps == BrowserList.defaultBundleIDs)
-    #expect(!s.scanAllApps && s.soundEnabled && s.hapticEnabled && !s.flash && s.startAtLogin)
+    #expect(s.scanAllApps && s.soundEnabled && s.hapticEnabled && !s.flash && s.startAtLogin)
     #expect(s.soundName == "Sosumi" && s.bannerSize == .large && s.pausedUntil == nil)
 }
 
