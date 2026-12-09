@@ -2,6 +2,11 @@ import AppKit
 import Combine
 import PeepShowCore
 import PeepShowSystem
+import os
+import ServiceManagement
+
+/// Debug-level only: not kept on disk, visible to `log stream --level debug` for checks.
+private let log = Logger(subsystem: "com.jedwards.peepshow", category: "state")
 
 /// Joins every monitor into one `Snapshot`, runs the warning rules and drives the banner.
 @MainActor
@@ -10,6 +15,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var decision: Decision = .quiet
     @Published private(set) var settings: Settings
     @Published private(set) var accessibilityGranted = AccessibilityPermission.isGranted
+    @Published private(set) var loginItemProblem: String?
 
     let store: SettingsStore
     private var engine = WarningEngine()
@@ -24,6 +30,7 @@ final class AppModel: ObservableObject {
     private var scanner: PrivateWindowScanner?
     private var pollTimer: Timer?
     private var testUntil: Date?
+    private var lastLiveCount = -1
     /// Called when the banner can't be shown safely and the menu should open instead.
     var openMenu: () -> Void = {}
 
@@ -48,6 +55,7 @@ final class AppModel: ObservableObject {
         cam.start(); mic.start(); scr.start(); vnc.start(); route.start()
         scanner.start()
         if !accessibilityGranted { AccessibilityPermission.request() }
+        setStartAtLogin(settings.startAtLogin)
         // Accessibility can be granted at any time; notice it without a relaunch.
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             onMain(self) { model in
@@ -65,6 +73,20 @@ final class AppModel: ObservableObject {
         settings = s
         scanner?.rescan()
         refresh()
+    }
+
+    /// Registers or removes the login item to match the setting.
+    func setStartAtLogin(_ on: Bool) {
+        let service = SMAppService.mainApp
+        do {
+            if on, service.status != .enabled { try service.register() }
+            if !on, service.status == .enabled { try service.unregister() }
+            loginItemProblem = service.status == .requiresApproval
+                ? "Approve Peep Show in System Settings > General > Login Items." : nil
+        } catch {
+            loginItemProblem = "Couldn’t change the login item: \(error.localizedDescription)"
+        }
+        if settings.startAtLogin != on { update { $0.startAtLogin = on } }
     }
 
     func dismiss() {
@@ -100,6 +122,10 @@ final class AppModel: ObservableObject {
                             privateWindows: [PrivateWindow(bundleID: "test", appName: "Test", windowKey: "test", displayID: nil)])
         }
         let previous = decision
+        if next.level != previous.level || snapshot.live.count != (self.lastLiveCount) {
+            log.debug("level=\(String(describing: next.level), privacy: .public) live=\(self.snapshot.live.count, privacy: .public) private=\(self.snapshot.privateWindows.count, privacy: .public) ax=\(self.accessibilityGranted, privacy: .public)")
+            lastLiveCount = snapshot.live.count
+        }
         decision = next
         pollWhileLive()
         present(next, previous: previous)
