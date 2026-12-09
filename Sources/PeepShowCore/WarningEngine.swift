@@ -1,0 +1,56 @@
+import Foundation
+
+public struct Decision: Equatable, Sendable {
+    public let level: Level
+    /// The live sensors that count (enabled, not ignored).
+    public let reasons: [LiveSensor]
+    public let privateWindows: [PrivateWindow]
+
+    public init(level: Level, reasons: [LiveSensor], privateWindows: [PrivateWindow]) {
+        self.level = level
+        self.reasons = reasons
+        self.privateWindows = privateWindows
+    }
+
+    public static let quiet = Decision(level: .none, reasons: [], privateWindows: [])
+}
+
+/// Decides how loud the warning is. Warns when a private window is open and any counting
+/// sensor is live. A dismissed warning stays away until something new appears.
+public struct WarningEngine {
+    private var last: Decision = .quiet
+    private var dismissedReasons: Set<LiveSensor>?
+    private var dismissedWindows: Set<PrivateWindow> = []
+
+    public init() {}
+
+    public mutating func evaluate(_ s: Snapshot, settings: Settings, now: Date) -> Decision {
+        let raw = Self.decide(s, settings: settings, now: now)
+        last = raw
+        guard raw.level != .none else {
+            dismissedReasons = nil
+            return raw
+        }
+        if let reasons = dismissedReasons {
+            let nothingNew = Set(raw.reasons).isSubset(of: reasons) && Set(raw.privateWindows).isSubset(of: dismissedWindows)
+            if nothingNew { return .quiet }
+            dismissedReasons = nil
+        }
+        return raw
+    }
+
+    public mutating func dismiss() {
+        dismissedReasons = Set(last.reasons)
+        dismissedWindows = Set(last.privateWindows)
+    }
+
+    static func decide(_ s: Snapshot, settings: Settings, now: Date) -> Decision {
+        if let until = settings.pausedUntil, until > now { return .quiet }
+        guard !s.privateWindows.isEmpty else { return .quiet }
+        let reasons = s.live.filter { live in
+            settings.enabled[live.sensor] ?? true && !(live.app.map(settings.ignoredApps.contains) ?? false)
+        }
+        let level = reasons.map { settings.levels[$0.sensor] ?? .full }.max() ?? .none
+        return level == .none ? .quiet : Decision(level: level, reasons: reasons, privateWindows: s.privateWindows)
+    }
+}
