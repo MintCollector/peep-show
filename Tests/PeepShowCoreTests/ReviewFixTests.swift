@@ -122,3 +122,14 @@ import Testing
     #expect(AudioRouteRules.route(transport: .builtIn, builtInSource: "ispk", hasMic: true) == .speakers)
     #expect(AudioRouteRules.route(transport: .display, builtInSource: nil, hasMic: false) == .speakers)
 }
+
+// Re-graded minor: streams left behind by a crashed or killed Peep Show are found at launch.
+@Test func orphanStreamsAreOnlyOursWithNoParent() {
+    let ps = """
+      15451     1 /usr/bin/log stream --style compact --predicate process == "ControlCenter" AND x
+      23028 23024 /usr/bin/log stream --style compact --predicate process == "ControlCenter" AND x
+        900     1 /usr/bin/log stream --predicate subsystem == "other"
+        901     1 /usr/sbin/cfprefsd agent
+    """
+    #expect(OrphanStreams.pids(psOutput: ps, predicates: [#"process == "ControlCenter" AND x"#]) == [15451])
+}

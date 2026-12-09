@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menu: StatusMenu!
     private lazy var settingsWindow = SettingsWindow(model: model)
     private var bag: Set<AnyCancellable> = []
+    private var sigterm: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menu = StatusMenu(model: model)
@@ -31,6 +32,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.menu.updateIcon() }
             .store(in: &bag)
         model.start()
+        // `pkill` (make install) sends SIGTERM: quit properly so the log streams stop too.
+        signal(SIGTERM, SIG_IGN)
+        let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        src.setEventHandler { NSApp.terminate(nil) }
+        src.resume()
+        sigterm = src
     }
 
     func applicationWillTerminate(_ notification: Notification) { model.stop() }

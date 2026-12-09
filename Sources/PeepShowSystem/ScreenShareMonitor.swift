@@ -30,6 +30,7 @@ public final class ScreenShareMonitor: @unchecked Sendable {
     public var controlCenterStream: LogStream? { streams.first }
 
     public func start() {
+        Self.killOrphans()
         let cc = LogStream(predicate: Self.controlCenterPredicate,
                            onLine: { [weak self] line in self?.queue.async { self?.controlCenter(line) } },
                            onRunningChange: { [weak self] running in self?.queue.async { self?.streamRunning(running) } })
@@ -101,6 +102,14 @@ public final class ScreenShareMonitor: @unchecked Sendable {
                     self.seed(since: max(Date().addingTimeInterval(-300), since))
                 }
             }
+        }
+    }
+
+    /// Streams from an earlier run that was killed or crashed keep running until they write.
+    static func killOrphans() {
+        let ps = runCommand("/bin/ps", ["-axo", "pid=,ppid=,command="])
+        for pid in OrphanStreams.pids(psOutput: ps, predicates: [controlCenterPredicate, replaydPredicate]) {
+            kill(pid, SIGTERM)
         }
     }
 

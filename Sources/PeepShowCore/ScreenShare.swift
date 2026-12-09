@@ -89,3 +89,17 @@ public struct RestartBackoff: Sendable {
         return delay
     }
 }
+
+/// `log stream` processes Peep Show started before it crashed or was killed: same predicate,
+/// adopted by launchd (parent pid 1).
+public enum OrphanStreams {
+    public static func pids(psOutput: String, predicates: [String]) -> [Int32] {
+        psOutput.split(separator: "\n").compactMap { line in
+            let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+            guard parts.count == 3, parts[1] == "1", let pid = Int32(parts[0]),
+                  parts[2].hasPrefix("/usr/bin/log stream"),
+                  predicates.contains(where: { parts[2].hasSuffix($0) }) else { return nil }
+            return pid
+        }
+    }
+}
