@@ -20,7 +20,7 @@ public struct Decision: Equatable, Sendable {
 public struct WarningEngine {
     private var last: Decision = .quiet
     private var dismissedReasons: Set<LiveSensor>?
-    private var dismissedWindows: Set<PrivateWindow> = []
+    private var dismissedWindows: Set<String> = []
 
     public init() {}
 
@@ -32,7 +32,7 @@ public struct WarningEngine {
             return raw
         }
         if let reasons = dismissedReasons {
-            let nothingNew = Set(raw.reasons).isSubset(of: reasons) && Set(raw.privateWindows).isSubset(of: dismissedWindows)
+            let nothingNew = Set(raw.reasons).isSubset(of: reasons) && Set(raw.privateWindows.map(\.identity)).isSubset(of: dismissedWindows)
             if nothingNew { return .quiet }
             dismissedReasons = nil
         }
@@ -41,7 +41,7 @@ public struct WarningEngine {
 
     public mutating func dismiss() {
         dismissedReasons = Set(last.reasons)
-        dismissedWindows = Set(last.privateWindows)
+        dismissedWindows = Set(last.privateWindows.map(\.identity))
     }
 
     static func decide(_ s: Snapshot, settings: Settings, now: Date) -> Decision {

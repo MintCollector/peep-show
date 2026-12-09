@@ -33,7 +33,8 @@ public final class MicMonitor: @unchecked Sendable {
             CA.listen(p, kAudioProcessPropertyIsRunningInput, queue: queue) { [weak self] in self?.refresh() }
         }
 
-        var live: [LiveSensor] = processes.compactMap { p in
+        // Per-process input only: a device "running somewhere" also counts playback on a headset.
+        let live: [LiveSensor] = processes.compactMap { p in
             guard (CA.uint32(p, kAudioProcessPropertyIsRunningInput) ?? 0) != 0 else { return nil }
             if let bundle = CA.string(p, kAudioProcessPropertyBundleID), !bundle.isEmpty {
                 return LiveSensor(sensor: .mic, app: bundle)
@@ -41,8 +42,6 @@ public final class MicMonitor: @unchecked Sendable {
             let pid = CA.uint32(p, kAudioProcessPropertyPID).map { pid_t(bitPattern: $0) }
             return LiveSensor(sensor: .mic, app: pid.flatMap(processName))
         }
-        let deviceRunning = inputs.contains { (CA.uint32($0, kAudioDevicePropertyDeviceIsRunningSomewhere) ?? 0) != 0 }
-        if live.isEmpty && deviceRunning { live = [LiveSensor(sensor: .mic, app: nil)] }
 
         if live != current {
             current = live

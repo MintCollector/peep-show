@@ -37,22 +37,22 @@ public final class AudioRouteMonitor: @unchecked Sendable {
     }
 
     static func route(of device: AudioObjectID) -> AudioRoute {
-        guard device != 0, let transport = CA.uint32(device, kAudioDevicePropertyTransportType) else { return .unknown }
-        switch transport {
-        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE, kAudioDeviceTransportTypeUSB:
-            return .headphones
-        case kAudioDeviceTransportTypeBuiltIn:
-            switch CA.uint32(device, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput) {
-            case fourCC("hdpn"): return .headphones
-            case fourCC("ispk"): return .speakers
-            default: return .unknown
-            }
+        guard device != 0, let t = CA.uint32(device, kAudioDevicePropertyTransportType) else { return .unknown }
+        let transport: AudioTransport = switch t {
+        case kAudioDeviceTransportTypeBuiltIn: .builtIn
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: .bluetooth
+        case kAudioDeviceTransportTypeUSB: .usb
         case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort, kAudioDeviceTransportTypeAirPlay,
-             kAudioDeviceTransportTypeThunderbolt:
-            return .speakers
-        default:
-            return .unknown
+             kAudioDeviceTransportTypeThunderbolt: .display
+        default: .other
         }
+        let source = CA.uint32(device, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput).map(fourCCString)
+        let hasMic = !CA.ids(device, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput).isEmpty
+        return AudioRouteRules.route(transport: transport, builtInSource: source, hasMic: hasMic)
+    }
+
+    static func fourCCString(_ v: UInt32) -> String {
+        String(bytes: [24, 16, 8, 0].map { UInt8((v >> $0) & 0xFF) }, encoding: .ascii) ?? ""
     }
 
     static func fourCC(_ s: String) -> UInt32 { s.utf8.reduce(0) { $0 << 8 | UInt32($1) } }

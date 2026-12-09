@@ -90,6 +90,14 @@ public struct Settings: Codable, Equatable, Sendable {
     }
 }
 
+extension Settings {
+    /// When the current pause ends, or nil when not paused.
+    public func pauseEnd(now: Date) -> Date? {
+        guard let until = pausedUntil, until > now else { return nil }
+        return until
+    }
+}
+
 /// Keeps `Settings` as JSON in one UserDefaults key.
 public final class SettingsStore: @unchecked Sendable {
     private let defaults: UserDefaults

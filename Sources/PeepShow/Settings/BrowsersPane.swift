@@ -21,10 +21,11 @@ struct BrowsersPane: View {
                 Card {
                     Text("A window is private when its title or ID matches one of these. Title words only count at the end, so a page called “Incognito mode explained” doesn’t.")
                         .font(.callout).foregroundStyle(.secondary)
-                    ForEach(Array(model.settings.markers.enumerated()), id: \.offset) { i, _ in
-                        MarkerRow(marker: Binding(get: { model.settings.markers[i] },
-                                                  set: { v in model.update { $0.markers[i] = v } }),
-                                  remove: { model.update { $0.markers.remove(at: i) } })
+                    ForEach(Array(model.settings.markers.enumerated()), id: \.offset) { i, marker in
+                        // Index checks: a row can be asked for its value after another was removed.
+                        MarkerRow(marker: Binding(get: { model.settings.markers.indices.contains(i) ? model.settings.markers[i] : marker },
+                                                  set: { v in model.update { if $0.markers.indices.contains(i) { $0.markers[i] = v } } }),
+                                  remove: { model.update { if $0.markers.indices.contains(i) { $0.markers.remove(at: i) } } })
                     }
                     HStack {
                         Button { model.update { $0.markers.append(WindowMarker(field: .title, match: .suffix, text: "")) } }

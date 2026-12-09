@@ -39,7 +39,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let s = model.snapshot
-        let sharing = s.isSharingScreen
+        // Degraded detection: a share may be live, so keep the menu neutral too.
+        let sharing = s.isSharingScreen || s.screenDetectionDegraded
         menu.addItem(disabled(statusLine(sharing: sharing)))
         if s.screenDetectionDegraded { menu.addItem(disabled("Screen detection degraded")) }
         if !model.accessibilityGranted {
@@ -56,7 +57,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
                 model.pause(until: Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400)))
             })
         }
-        if model.decision.level > .none { menu.addItem(action("Dismiss Warning") { [model] in model.dismiss() }) }
+        if model.decision.level > .none { menu.addItem(action(sharing ? "Dismiss" : "Dismiss Warning") { [model] in model.dismiss() }) }
         menu.addItem(.separator())
         menu.addItem(action("Test Warning") { [model] in model.testWarning() })
         menu.addItem(action("Settings…", key: ",") { [weak self] in self?.openSettings() })

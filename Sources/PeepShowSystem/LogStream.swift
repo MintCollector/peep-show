@@ -37,15 +37,19 @@ public final class LogStream: @unchecked Sendable {
     public var pid: Int32? { queue.sync { process?.processIdentifier } }
 
     private var restarting = false
+    private var backoff = RestartBackoff()
+    private var startedAt = Date()
 
-    /// Runs on `queue`.
+    /// Runs on `queue`. Waits longer each time a stream dies right away.
     private func relaunchLater() {
         guard !stopped else { return }
+        process = nil
         if !restarting {
             restarting = true
             onRunningChange(false)
         }
-        queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+        let delay = backoff.next(ranFor: Date().timeIntervalSince(startedAt))
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, !self.stopped else { return }
             self.launch()
         }
@@ -72,9 +76,12 @@ public final class LogStream: @unchecked Sendable {
         do {
             try p.run()
             process = p
-            if restarting {
-                restarting = false
-                onRunningChange(true)
+            startedAt = Date()
+            // Only call it running once it has stayed up: `log` can exit at once (e.g. not admin).
+            queue.asyncAfter(deadline: .now() + 3) { [weak self, weak p] in
+                guard let self, let p, self.process === p, p.isRunning, self.restarting else { return }
+                self.restarting = false
+                self.onRunningChange(true)
             }
         } catch {
             relaunchLater()

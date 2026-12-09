@@ -5,7 +5,8 @@ public enum MenuIconState: Equatable, Sendable {
     case idle, live, warning
 
     public static func from(_ d: Decision, _ s: Snapshot) -> MenuIconState {
-        if s.isSharingScreen { return .idle }
+        // Degraded detection means a share may be live without our knowing.
+        if s.isSharingScreen || s.screenDetectionDegraded { return .idle }
         if d.level > .none { return .warning }
         return s.live.isEmpty ? .idle : .live
     }
@@ -45,5 +46,25 @@ public enum BannerPlacement: Equatable, Sendable {
         }
         if let d = decision.privateWindows.first?.displayID, activeDisplays.contains(d) { return .display(d) }
         return .display(mainDisplay)
+    }
+}
+
+public enum AudioTransport: Sendable { case builtIn, bluetooth, usb, display, other }
+
+public enum AudioRouteRules {
+    /// Bluetooth and USB outputs count as headphones only when they also have a mic (a headset);
+    /// without one they may be speakers, which a call's mic would pick up.
+    public static func route(transport: AudioTransport, builtInSource: String?, hasMic: Bool) -> AudioRoute {
+        switch transport {
+        case .bluetooth, .usb: hasMic ? .headphones : .unknown
+        case .builtIn:
+            switch builtInSource {
+            case "hdpn": .headphones
+            case "ispk": .speakers
+            default: .unknown
+            }
+        case .display: .speakers
+        case .other: .unknown
+        }
     }
 }

@@ -33,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.start()
     }
 
+    func applicationWillTerminate(_ notification: Notification) { model.stop() }
+
     /// Opening Peep Show again (Spotlight, Finder, `open`) shows Settings, so it's reachable even
     /// when a menu bar manager hides the icon.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

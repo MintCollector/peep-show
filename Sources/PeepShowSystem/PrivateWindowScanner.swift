@@ -27,7 +27,7 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     }
 
     /// Coalesces bursts of AX notifications into one scan.
-    func scheduleRescan() {
+    public func scheduleRescan() {
         guard !pending else { return }
         pending = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
@@ -43,22 +43,25 @@ public final class PrivateWindowScanner: @unchecked Sendable {
                 (s.scanAllApps || app.bundleIdentifier.map(s.watchedApps.contains) == true)
         }
         let pids = Set(apps.map(\.processIdentifier))
-        for pid in observers.keys where !pids.contains(pid) { observers[pid] = nil }
+        for pid in observers.keys where !pids.contains(pid) { removeObserver(pid) }
 
         var found: [PrivateWindow] = []
         for app in apps {
             let pid = app.processIdentifier
             let appElement = AXUIElementCreateApplication(pid)
+            // A hung app would otherwise block the main thread for ~6 s per call.
+            AXUIElementSetMessagingTimeout(appElement, 0.25)
             observe(pid: pid, app: appElement)
             let windows = copy(appElement, kAXWindowsAttribute) as? [AXUIElement] ?? []
-            for (i, w) in windows.enumerated() {
+            for w in windows {
                 watchDestroyed(w, pid: pid)
                 let title = copy(w, kAXTitleAttribute) as? String
                 let identifier = copy(w, kAXIdentifierAttribute) as? String
-                guard PrivateWindowMatcher.isPrivate(title: title, identifier: identifier, markers: s.markers) else { continue }
+                guard PrivateWindowMatcher.isPrivate(title: title, identifier: identifier, bundleID: app.bundleIdentifier,
+                                                     markers: s.markers) else { continue }
                 found.append(PrivateWindow(bundleID: app.bundleIdentifier ?? "pid-\(pid)",
                                            appName: app.localizedName ?? "App",
-                                           windowKey: identifier ?? "\(pid)-\(i)",
+                                           windowKey: identifier ?? "\(pid)-\(CFHash(w))",
                                            displayID: display(of: w)))
             }
         }
@@ -77,11 +80,23 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         }
         guard AXObserverCreate(pid, callback, &observer) == .success, let observer else { return }
         let me = Unmanaged.passUnretained(self).toOpaque()
-        for n in [kAXWindowCreatedNotification, kAXTitleChangedNotification, kAXFocusedWindowChangedNotification] {
-            AXObserverAddNotification(observer, app, n as CFString, me)
-        }
+        let added = [kAXWindowCreatedNotification, kAXTitleChangedNotification, kAXFocusedWindowChangedNotification]
+            .map { AXObserverAddNotification(observer, app, $0 as CFString, me) }
+        // Not allowed yet (no Accessibility) or the app isn't ready: try again on the next scan.
+        guard added.contains(.success) else { return }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
         observers[pid] = observer
+    }
+
+    private func removeObserver(_ pid: pid_t) {
+        guard let observer = observers.removeValue(forKey: pid) else { return }
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+    }
+
+    /// Drops every observer so the next scan sets them up again, e.g. once Accessibility is granted.
+    public func resetObservers() {
+        for pid in Array(observers.keys) { removeObserver(pid) }
+        watchedWindows.removeAll()
     }
 
     private func watchDestroyed(_ window: AXUIElement, pid: pid_t) {

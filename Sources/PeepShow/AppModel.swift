@@ -29,8 +29,11 @@ final class AppModel: ObservableObject {
     private var monitors: [AnyObject] = []
     private var scanner: PrivateWindowScanner?
     private var pollTimer: Timer?
+    private var pauseTimer: Timer?
+    private var screenMonitor: ScreenShareMonitor?
     private var testUntil: Date?
     private var lastLiveCount = -1
+    private var previousSnapshotLiveEmpty = true
     /// Called when the banner can't be shown safely and the menu should open instead.
     var openMenu: () -> Void = {}
 
@@ -51,16 +54,20 @@ final class AppModel: ObservableObject {
             onMain(self) { $0.privateWindows = w; $0.refresh() }
         }
         monitors = [cam, mic, scr, vnc, route]
+        screenMonitor = scr
         self.scanner = scanner
         cam.start(); mic.start(); scr.start(); vnc.start(); route.start()
         scanner.start()
         if !accessibilityGranted { AccessibilityPermission.request() }
         setStartAtLogin(settings.startAtLogin)
+        schedulePauseEnd()
         // Accessibility can be granted at any time; notice it without a relaunch.
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             onMain(self) { model in
                 guard !model.accessibilityGranted, AccessibilityPermission.isGranted else { return }
                 model.accessibilityGranted = true
+                // Observers made before the grant never got their notifications.
+                model.scanner?.resetObservers()
                 model.scanner?.rescan()
             }
         }
@@ -72,7 +79,22 @@ final class AppModel: ObservableObject {
         store.settings = s
         settings = s
         scanner?.rescan()
+        schedulePauseEnd()
         refresh()
+    }
+
+    func stop() { screenMonitor?.stop() }
+
+    /// Nothing else changes when a pause runs out, so wake up then and re-check.
+    private func schedulePauseEnd() {
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        guard let end = settings.pauseEnd(now: Date()) else { return }
+        let t = Timer(fire: end.addingTimeInterval(0.5), interval: 0, repeats: false) { [weak self] _ in
+            onMain(self) { $0.refresh() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        pauseTimer = t
     }
 
     /// Registers or removes the login item to match the setting.
@@ -122,6 +144,9 @@ final class AppModel: ObservableObject {
                             privateWindows: [PrivateWindow(bundleID: "test", appName: "Test", windowKey: "test", displayID: nil)])
         }
         let previous = decision
+        // Something just went live: look for private windows now, not at the next poll.
+        if previousSnapshotLiveEmpty && !snapshot.live.isEmpty { scanner?.scheduleRescan() }
+        previousSnapshotLiveEmpty = snapshot.live.isEmpty
         if next.level != previous.level || snapshot.live.count != (self.lastLiveCount) {
             log.debug("level=\(String(describing: next.level), privacy: .public) live=\(self.snapshot.live.count, privacy: .public) private=\(self.snapshot.privateWindows.count, privacy: .public) ax=\(self.accessibilityGranted, privacy: .public)")
             lastLiveCount = snapshot.live.count
@@ -152,7 +177,8 @@ final class AppModel: ObservableObject {
         Alerts.fire(output, soundName: settings.soundName)
         if case .menuOnly = placement {
             Alerts.fire(.haptic, soundName: settings.soundName)
-            openMenu()
+            // The menu runs its own tracking loop; don't run it inside refresh().
+            DispatchQueue.main.async { [weak self] in self?.openMenu() }
         }
     }
 
