@@ -91,7 +91,7 @@ public struct Settings: Codable, Equatable, Sendable {
 }
 
 /// Keeps `Settings` as JSON in one UserDefaults key.
-public final class SettingsStore {
+public final class SettingsStore: @unchecked Sendable {
     private let defaults: UserDefaults
     private let key: String
 

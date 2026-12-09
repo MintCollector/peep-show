@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import PeepShowSystem
 
 @main
@@ -12,13 +13,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.run()
     }
 
-    private var statusItem: NSStatusItem!
+    private let model = AppModel()
+    private var menu: StatusMenu!
+    private var bag: Set<AnyCancellable> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "eye", accessibilityDescription: "Peep Show")
-        let menu = NSMenu()
-        menu.addItem(withTitle: "Quit Peep Show", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        statusItem.menu = menu
+        menu = StatusMenu(model: model)
+        model.openMenu = { [weak self] in self?.menu.open() }
+        model.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.menu.updateIcon() }
+            .store(in: &bag)
+        model.start()
     }
 }
