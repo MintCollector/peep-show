@@ -6,7 +6,13 @@ import PeepShowCore
 /// Rescans on window created / closed / retitled and on app launch / quit. Use from the main
 /// thread (AX observers run on the main run loop). Never launches an app.
 public final class PrivateWindowScanner: @unchecked Sendable {
-    private let settings: @Sendable () -> Settings
+    /// Rescans when a setting that changes what counts as private changes.
+    public var settings: Settings {
+        didSet {
+            if settings.markers != oldValue.markers || settings.watchedApps != oldValue.watchedApps
+                || settings.scanAllApps != oldValue.scanAllApps { scheduleRescan() }
+        }
+    }
     private let onChange: @Sendable ([PrivateWindow]) -> Void
     private var observers: [pid_t: AXObserver] = [:]
     private var watchedWindows: [pid_t: Set<CFHashCode>] = [:]
@@ -15,7 +21,7 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     private var found: [String: (element: AXUIElement, pid: pid_t)] = [:]
     private var pending = false
 
-    public init(settings: @escaping @Sendable () -> Settings, onChange: @escaping @Sendable ([PrivateWindow]) -> Void) {
+    public init(settings: Settings, onChange: @escaping @Sendable ([PrivateWindow]) -> Void) {
         self.settings = settings
         self.onChange = onChange
     }
@@ -39,7 +45,13 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     }
 
     public func rescan() {
-        let s = settings()
+        // Without Accessibility every AX call fails: skip the per-app work.
+        guard AXIsProcessTrusted() else {
+            found = [:]
+            publish([])
+            return
+        }
+        let s = settings
         let apps = NSWorkspace.shared.runningApplications.filter { app in
             app.activationPolicy == .regular && !app.isTerminated &&
                 (s.scanAllApps || app.bundleIdentifier.map(s.watchedApps.contains) == true)
@@ -71,10 +83,13 @@ public final class PrivateWindowScanner: @unchecked Sendable {
             }
         }
         self.found = elements
-        if found != current {
-            current = found
-            onChange(found)
-        }
+        publish(found)
+    }
+
+    private func publish(_ windows: [PrivateWindow]) {
+        guard windows != current else { return }
+        current = windows
+        onChange(windows)
     }
 
     private func observe(pid: pid_t, app: AXUIElement) {

@@ -12,8 +12,6 @@ public final class CameraMonitor: @unchecked Sendable {
         self.onChange = onChange
     }
 
-    public var isOn: Bool { queue.sync { current ?? false } }
-
     public func start() {
         queue.async { [self] in
             var a = Self.addr(kCMIOHardwarePropertyDevices)

@@ -19,9 +19,18 @@ struct WarningPane: View {
                 set: { v in model.update { $0.styles[editing] = v } })
     }
 
-    private var sounds: [String] {
+    private static let sounds: [String] = {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: "/System/Library/Sounds")) ?? []
         return names.map { ($0 as NSString).deletingPathExtension }.sorted()
+    }()
+
+    private func actionPicker(_ title: String, none: String, selection: Binding<PrivateWindowAction>) -> some View {
+        Picker(title, selection: selection) {
+            Text(none).tag(PrivateWindowAction.none)
+            Text("Close it").tag(PrivateWindowAction.closeWindows)
+            Text("Kill the app").tag(PrivateWindowAction.quitApp)
+        }
+        .labelsHidden().frame(maxWidth: 180)
     }
 
     var body: some View {
@@ -29,8 +38,7 @@ struct WarningPane: View {
             PaneHeader(title: "Warning", subtitle: "How each level looks and sounds. Screen shares never see it.")
 
             Picker("Level", selection: $editing) {
-                Text("Full alarm").tag(Level.full)
-                Text("Gentle").tag(Level.gentle)
+                ForEach([Level.full, .gentle], id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -39,16 +47,12 @@ struct WarningPane: View {
             StylePreview(style: style.wrappedValue)
 
             Card {
-                HStack {
-                    Text("Text").font(.headline)
-                    Spacer()
+                LabeledRow(title: "Text") {
                     TextField(WarningStyle.defaultText, text: style.text)
                         .textFieldStyle(.roundedBorder).frame(maxWidth: 300)
                 }
                 Divider()
-                HStack {
-                    Text("Colour").font(.headline)
-                    Spacer()
+                LabeledRow(title: "Colour") {
                     ForEach(BannerColor.allCases, id: \.self) { c in
                         Button { style.wrappedValue.color = c } label: {
                             Circle().fill(c.swiftUI).frame(width: 24, height: 24)
@@ -58,9 +62,7 @@ struct WarningPane: View {
                     }
                 }
                 Divider()
-                HStack {
-                    Text("Size").font(.headline)
-                    Spacer()
+                LabeledRow(title: "Size") {
                     Picker("Size", selection: style.size) {
                         Text("Medium").tag(BannerSize.medium)
                         Text("Large").tag(BannerSize.large)
@@ -69,9 +71,7 @@ struct WarningPane: View {
                     .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 300)
                 }
                 Divider()
-                HStack {
-                    Text("Position").font(.headline)
-                    Spacer()
+                LabeledRow(title: "Position") {
                     Picker("Position", selection: style.position) {
                         Text("Top").tag(BannerPosition.top)
                         Text("Top right").tag(BannerPosition.topRight)
@@ -84,39 +84,19 @@ struct WarningPane: View {
                 Divider()
                 SwitchRow(title: "Sound or buzz", detail: "Alert when this level appears, using the settings below.", isOn: style.alert)
                 Divider()
-                HStack(spacing: Theme.Space.m) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Private window").font(.headline)
-                        Text(actionDetail(style.wrappedValue.action)).font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Picker("Private window", selection: style.action) {
-                        Text("Leave open").tag(PrivateWindowAction.none)
-                        Text("Close it").tag(PrivateWindowAction.closeWindows)
-                        Text("Kill the app").tag(PrivateWindowAction.quitApp)
-                    }
-                    .labelsHidden().frame(maxWidth: 180)
+                SettingRow(title: "Private window", detail: actionDetail(style.wrappedValue.action)) {
+                    actionPicker("Private window", none: "Leave open", selection: style.action)
                 }
                 Divider()
-                HStack(spacing: Theme.Space.m) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("If ignored").font(.headline)
-                        Text(style.wrappedValue.escalation == .none
-                             ? "Nothing more happens while the banner shows."
-                             : "If the banner is still up after \(style.wrappedValue.escalateAfter) s, this happens.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                SettingRow(title: "If ignored",
+                           detail: style.wrappedValue.escalation == .none
+                               ? "Nothing more happens while the banner shows."
+                               : "If the banner is still up after \(style.wrappedValue.escalateAfter) s, this happens.") {
                     if style.wrappedValue.escalation != .none {
                         Stepper("\(style.wrappedValue.escalateAfter) s", value: style.escalateAfter, in: 5...120, step: 5)
                             .fixedSize()
                     }
-                    Picker("If ignored", selection: style.escalation) {
-                        Text("Do nothing").tag(PrivateWindowAction.none)
-                        Text("Close it").tag(PrivateWindowAction.closeWindows)
-                        Text("Kill the app").tag(PrivateWindowAction.quitApp)
-                    }
-                    .labelsHidden().frame(maxWidth: 180)
+                    actionPicker("If ignored", none: "Do nothing", selection: style.escalation)
                 }
                 HStack {
                     Spacer()
@@ -132,11 +112,11 @@ struct WarningPane: View {
                 if model.settings.soundEnabled {
                     HStack {
                         Picker("Sound", selection: model.binding(\.soundName)) {
-                            ForEach(sounds, id: \.self) { Text($0).tag($0) }
+                            ForEach(Self.sounds, id: \.self) { Text($0).tag($0) }
                         }
                         .labelsHidden()
                         .frame(maxWidth: 220)
-                        Button { NSSound(named: NSSound.Name(model.settings.soundName))?.play() } label: {
+                        Button { Alerts.fire(.sound, soundName: model.settings.soundName) } label: {
                             Image(systemName: "play.circle.fill").font(.title2)
                         }
                         .buttonStyle(.borderless)
@@ -152,17 +132,12 @@ struct WarningPane: View {
                 Card {
                     Text("If one of these is sharing, the banner moves to a screen that isn’t shared, or the menu opens instead.")
                         .font(.callout).foregroundStyle(.secondary)
-                    AppList(items: model.settings.leakyApps.filter { $0 != "vnc" },
-                            onChange: { list in model.update { $0.leakyApps = list + ($0.leakyApps.contains("vnc") ? ["vnc"] : []) } },
+                    AppList(items: model.settings.leakyAppIDs,
+                            onChange: { list in model.update { $0.leakyAppIDs = list } },
                             emptyText: "None known yet.")
                     Divider()
                     SwitchRow(title: "Apple Screen Sharing", detail: "Treat remote control as able to see the banner.",
-                              isOn: Binding(
-                        get: { model.settings.leakyApps.contains("vnc") },
-                        set: { on in model.update { s in
-                            s.leakyApps.removeAll { $0 == "vnc" }
-                            if on { s.leakyApps.append("vnc") }
-                        } }))
+                              isOn: model.binding(\.vncLeaky))
                 }
             }
 

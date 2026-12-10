@@ -22,6 +22,7 @@ public final class ScreenShareMonitor: @unchecked Sendable {
     private var mismatchSince: Date?
     private var streams: [LogStream] = []
     private var timer: DispatchSourceTimer?
+    private var lastPublished: ScreenShareState?
 
     public init(onChange: @escaping @Sendable (ScreenShareState) -> Void) {
         self.onChange = onChange
@@ -40,9 +41,9 @@ public final class ScreenShareMonitor: @unchecked Sendable {
         streams = [cc, rp]
         cc.start()
         rp.start()
-        seed(since: SeedWindow.start(boot: Self.bootTime(), controlCenterLaunch: Self.controlCenterLaunch(), now: Date()))
+        seed(since: Self.seedStart())
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 3, repeating: 3)
+        t.schedule(deadline: .now() + 3, repeating: 3, leeway: .seconds(1))
         t.setEventHandler { [weak self] in self?.checkIndicators() }
         t.resume()
         timer = t
@@ -78,17 +79,13 @@ public final class ScreenShareMonitor: @unchecked Sendable {
         let generation = liveLines
         let start = Self.logTime.string(from: since)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let cc = runCommand("/usr/bin/log", ["show", "--style", "compact", "--start", start,
-                                                 "--predicate", Self.controlCenterPredicate])
-            let attributions = AttributionParser.last(in: cc)
+            let attributions = AttributionParser.last(in: Self.logShow(Self.controlCenterPredicate, start: start))
             var filter: ShareFilter?, audio: Bool?
             // replayd's history is only worth reading when a share is on.
             if attributions?.contains(where: { $0.sensor == .screen }) == true {
-                let rp = runCommand("/usr/bin/log", ["show", "--style", "compact", "--start", start,
-                                                     "--predicate", Self.replaydPredicate])
-                let lines = rp.split(separator: "\n").map(String.init)
-                filter = lines.reversed().lazy.compactMap(ShareFilterParser.parse).first
-                audio = lines.reversed().lazy.compactMap(ShareAudioParser.parse).first
+                let newestFirst = Self.logShow(Self.replaydPredicate, start: start).split(separator: "\n").reversed().lazy.map(String.init)
+                filter = newestFirst.compactMap(ShareFilterParser.parse).first
+                audio = newestFirst.compactMap(ShareAudioParser.parse).first
             }
             self?.queue.async {
                 guard let self else { return }
@@ -99,11 +96,22 @@ public final class ScreenShareMonitor: @unchecked Sendable {
                 }
                 if self.seedAgain {
                     self.seedAgain = false
-                    self.seed(since: max(Date().addingTimeInterval(-300), since))
+                    self.seed(since: Self.recent(since))
                 }
             }
         }
     }
+
+    static func logShow(_ predicate: String, start: String) -> String {
+        runCommand("/usr/bin/log", ["show", "--style", "compact", "--start", start, "--predicate", predicate])
+    }
+
+    static func seedStart() -> Date {
+        SeedWindow.start(boot: bootTime(), controlCenterLaunch: controlCenterLaunch(), now: Date())
+    }
+
+    /// No further back than five minutes: for re-reads after the stream was briefly down.
+    static func recent(_ date: Date) -> Date { max(Date().addingTimeInterval(-300), date) }
 
     /// Streams from an earlier run that was killed or crashed keep running until they write.
     static func killOrphans() {
@@ -134,17 +142,14 @@ public final class ScreenShareMonitor: @unchecked Sendable {
     private func streamRunning(_ running: Bool) {
         restarting = !running
         publish()
-        if running {
-            let boundary = SeedWindow.start(boot: Self.bootTime(), controlCenterLaunch: Self.controlCenterLaunch(), now: Date())
-            seed(since: max(Date().addingTimeInterval(-300), boundary))
-        }
+        if running { seed(since: Self.recent(Self.seedStart())) }
     }
 
     /// A privacy dot on screen with no attribution logged for a while means the log is not
     /// telling us what we need.
     private func checkIndicators() {
-        let dotShowing = Self.indicatorWindows() > 0
-        if dotShowing && state.attributions.isEmpty {
+        // While something is attributed there's no mismatch: skip the window list.
+        if state.attributions.isEmpty && Self.dotShowing() {
             if mismatchSince == nil { mismatchSince = Date() }
         } else {
             mismatchSince = nil
@@ -162,14 +167,12 @@ public final class ScreenShareMonitor: @unchecked Sendable {
         }
     }
 
-    private var lastPublished: ScreenShareState?
-
     /// WindowServer draws each privacy dot as a window named "StatusIndicator".
-    static func indicatorWindows() -> Int {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return 0 }
-        return list.filter {
+    static func dotShowing() -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return false }
+        return list.contains {
             ($0[kCGWindowOwnerName as String] as? String) == "Window Server" &&
                 ($0[kCGWindowName as String] as? String) == "StatusIndicator"
-        }.count
+        }
     }
 }

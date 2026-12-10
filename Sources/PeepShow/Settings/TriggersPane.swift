@@ -26,28 +26,25 @@ private struct TriggerCard: View {
     let sensor: Sensor
 
     private var enabled: Binding<Bool> {
-        Binding(get: { model.settings.enabled[sensor] ?? true }, set: { v in model.update { $0.enabled[sensor] = v } })
+        Binding(get: { model.settings.isEnabled(sensor) }, set: { v in model.update { $0.enabled[sensor] = v } })
     }
 
     private var level: Binding<Level> {
-        Binding(get: { model.settings.levels[sensor] ?? .full }, set: { v in model.update { $0.levels[sensor] = v } })
+        Binding(get: { model.settings.level(for: sensor) }, set: { v in model.update { $0.levels[sensor] = v } })
     }
 
     var body: some View {
         Card {
-            HStack(spacing: Theme.Space.m) {
+            SettingRow(title: sensor.title, detail: sensor.detail) {
                 IconTile(symbol: sensor.symbol, tint: sensor.tint, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(sensor.title).font(.headline)
-                    Text(sensor.detail).font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle("", isOn: enabled).toggleStyle(.switch).labelsHidden()
+            } trailing: {
+                SettingSwitch(title: sensor.title, isOn: enabled)
             }
             if enabled.wrappedValue {
                 Picker("Warning", selection: level) {
-                    Text("Full alarm (\(model.settings.style(for: .full).color.title))").tag(Level.full)
-                    Text("Gentle (\(model.settings.style(for: .gentle).color.title))").tag(Level.gentle)
+                    ForEach([Level.full, .gentle], id: \.self) { level in
+                        Text("\(level.title) (\(model.settings.style(for: level).color.title))").tag(level)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()

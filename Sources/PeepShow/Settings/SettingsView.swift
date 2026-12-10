@@ -1,6 +1,5 @@
 import AppKit
 import PeepShowCore
-import PeepShowSystem
 import SwiftUI
 
 /// The Settings window. Kept out of screen shares, since it shows what's live and private.
@@ -14,22 +13,36 @@ final class SettingsWindow {
     }
 
     func show() {
-        if window == nil {
-            let host = NSHostingController(rootView: SettingsView(model: model))
-            let w = NSWindow(contentViewController: host)
-            w.title = "Peep Show"
-            w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-            w.titlebarAppearsTransparent = true
-            w.toolbarStyle = .unified
-            w.sharingType = .none
-            w.isReleasedWhenClosed = false
-            w.setContentSize(NSSize(width: 900, height: 640))
-            w.setFrameAutosaveName("PeepShowSettings")
-            w.center()
-            window = w
-        }
+        let w = window ?? NSWindow.hiddenFromShares(
+            NSHostingController(rootView: SettingsView(model: model)), title: "Peep Show",
+            style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]) { w in
+                w.toolbarStyle = .unified
+                w.setContentSize(NSSize(width: 900, height: 640))
+                w.setFrameAutosaveName("PeepShowSettings")
+            }
+        window = w
+        w.bringToFront()
+    }
+}
+
+extension NSWindow {
+    /// A window kept out of screen shares and recordings, since it shows what's live and private.
+    static func hiddenFromShares(_ content: NSViewController, title: String, style: NSWindow.StyleMask,
+                                 configure: (NSWindow) -> Void = { _ in }) -> NSWindow {
+        let w = NSWindow(contentViewController: content)
+        w.title = title
+        w.styleMask = style
+        w.titlebarAppearsTransparent = true
+        w.sharingType = .none
+        w.isReleasedWhenClosed = false
+        configure(w)
+        w.center()
+        return w
+    }
+
+    func bringToFront() {
         NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        makeKeyAndOrderFront(nil)
     }
 }
 
@@ -104,7 +117,7 @@ struct SettingsView: View {
 
     private var brand: some View {
         HStack(spacing: Theme.Space.s) {
-            Image(nsImage: IconArt.appIconImage(size: 40)).frame(width: 40, height: 40).padding(-4)
+            AppIconView(size: 40)
             Text("Peep Show").font(.system(size: 17, weight: .semibold, design: .rounded))
             Spacer()
         }
@@ -141,10 +154,10 @@ struct OverallStatus {
 
     init(model: AppModel) {
         needsAccess = !model.accessibilityGranted
-        if let until = model.settings.pausedUntil, until > Date() {
+        if let until = model.settings.pauseEnd(now: Date()) {
             text = "Paused"
             detail = "Back on at \(until.formatted(date: .omitted, time: .shortened))."
-            tint = .secondary
+            tint = Theme.Tint.off
             symbol = "pause.circle.fill"
         } else if needsAccess {
             text = "Needs Accessibility"
@@ -158,7 +171,7 @@ struct OverallStatus {
             symbol = "exclamationmark.triangle.fill"
         } else {
             text = "Watching"
-            detail = model.snapshot.live.isEmpty ? "Nothing live right now." : "Live: " + model.snapshot.live.map(Describe.reason).joined(separator: " · ")
+            detail = model.snapshot.live.isEmpty ? "Nothing live right now." : "Live: " + Describe.live(model.snapshot.live)
             tint = Theme.Tint.ok
             symbol = "checkmark.shield.fill"
         }

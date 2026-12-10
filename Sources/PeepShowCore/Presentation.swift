@@ -6,8 +6,7 @@ public enum MenuIconState: Equatable, Sendable {
     case idle, live, warning, blind
 
     public static func from(_ d: Decision, _ s: Snapshot, canSee: Bool = true) -> MenuIconState {
-        // Degraded detection means a share may be live without our knowing.
-        if s.isSharingScreen || s.screenDetectionDegraded { return .idle }
+        if s.mayBeSeen { return .idle }
         if !canSee { return .blind }
         if d.level > .none { return .warning }
         return s.live.isEmpty ? .idle : .live
@@ -37,7 +36,7 @@ public enum BannerPlacement: Equatable, Sendable {
         let leaky = snapshot.live.contains { live in
             switch live.sensor {
             case .screen: live.app.map(settings.leakyApps.contains) ?? false
-            case .vnc: settings.leakyApps.contains("vnc")
+            case .vnc: settings.vncLeaky
             default: false
             }
         }

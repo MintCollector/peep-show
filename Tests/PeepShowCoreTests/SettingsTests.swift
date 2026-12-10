@@ -38,3 +38,39 @@ private func freshDefaults() -> UserDefaults {
     expected.soundEnabled = false
     #expect(s == expected)
 }
+
+@Test func missingSensorsCountAtFullAlarm() {
+    var s = Settings.defaults
+    s.enabled = [:]
+    s.levels = [:]
+    #expect(s.isEnabled(.camera) && s.level(for: .camera) == .full)
+}
+
+@Test func vncLeakyStaysOutOfTheAppList() {
+    var s = Settings.defaults
+    s.leakyAppIDs = ["us.zoom.xos"]
+    s.vncLeaky = true
+    #expect(s.leakyApps == ["us.zoom.xos", "vnc"])
+    s.leakyAppIDs = ["com.example.app"]
+    #expect(s.leakyAppIDs == ["com.example.app"] && s.vncLeaky)
+    s.vncLeaky = false
+    #expect(s.leakyApps == ["com.example.app"])
+}
+
+@Test func pausePresets() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "UTC")!
+    #expect(PausePreset.fifteenMinutes.until(from: now, calendar: cal) == now.addingTimeInterval(900))
+    #expect(PausePreset.oneHour.until(from: now, calendar: cal) == now.addingTimeInterval(3600))
+    let tomorrow = PausePreset.untilTomorrow.until(from: now, calendar: cal)
+    #expect(tomorrow > now && tomorrow == cal.startOfDay(for: tomorrow))
+    #expect(tomorrow.timeIntervalSince(now) <= 86_400)
+}
+
+@Test func degradedDetectionMayBeSeen() {
+    var s = snap([], [])
+    #expect(!s.mayBeSeen)
+    s.screenDetectionDegraded = true
+    #expect(s.mayBeSeen)
+    #expect(snap([vncLive], []).mayBeSeen)
+}

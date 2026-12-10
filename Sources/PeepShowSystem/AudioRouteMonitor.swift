@@ -13,8 +13,6 @@ public final class AudioRouteMonitor: @unchecked Sendable {
         self.onChange = onChange
     }
 
-    public var route: AudioRoute { queue.sync { current } }
-
     public func start() {
         queue.async { [self] in
             CA.listen(CA.system, kAudioHardwarePropertyDefaultOutputDevice, queue: queue) { [weak self] in self?.refresh() }
@@ -54,6 +52,4 @@ public final class AudioRouteMonitor: @unchecked Sendable {
     static func fourCCString(_ v: UInt32) -> String {
         String(bytes: [24, 16, 8, 0].map { UInt8((v >> $0) & 0xFF) }, encoding: .ascii) ?? ""
     }
-
-    static func fourCC(_ s: String) -> UInt32 { s.utf8.reduce(0) { $0 << 8 | UInt32($1) } }
 }

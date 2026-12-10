@@ -55,24 +55,25 @@ public struct WarningStyle: Codable, Equatable, Sendable {
         return t.isEmpty ? Self.defaultText : t
     }
 
-    enum CodingKeys: String, CodingKey { case color, size, position, flash, alert, text, action, escalation, escalateAfter }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        color = try c.decode(BannerColor.self, forKey: .color)
-        size = try c.decode(BannerSize.self, forKey: .size)
-        position = try c.decode(BannerPosition.self, forKey: .position)
-        flash = try c.decode(Bool.self, forKey: .flash)
-        alert = try c.decode(Bool.self, forKey: .alert)
-        let saved = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? Self.defaultText
-        text = saved == Self.oldDefaultText ? Self.defaultText : saved
-        action = (try? c.decodeIfPresent(PrivateWindowAction.self, forKey: .action)) ?? .none
-        escalation = (try? c.decodeIfPresent(PrivateWindowAction.self, forKey: .escalation)) ?? .none
-        escalateAfter = (try? c.decodeIfPresent(Int.self, forKey: .escalateAfter)) ?? 15
-    }
-
     public static let gentle = WarningStyle(color: .orange, size: .large, position: .top, flash: false, alert: false)
     public static let full = WarningStyle(color: .red, size: .large, position: .top, flash: false, alert: true)
+}
+
+extension WarningStyle {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = WarningStyle.full
+        self.init(color: try c.decode(BannerColor.self, forKey: .color),
+                  size: try c.decode(BannerSize.self, forKey: .size),
+                  position: try c.decode(BannerPosition.self, forKey: .position),
+                  flash: try c.decode(Bool.self, forKey: .flash),
+                  alert: try c.decode(Bool.self, forKey: .alert))
+        let saved = c.decode(.text, or: Self.defaultText)
+        text = saved == Self.oldDefaultText ? Self.defaultText : saved
+        action = c.decode(.action, or: d.action)
+        escalation = c.decode(.escalation, or: d.escalation)
+        escalateAfter = c.decode(.escalateAfter, or: d.escalateAfter)
+    }
 }
 
 /// Everything the person can change. Stored as JSON; keys missing from a stored blob
@@ -84,7 +85,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var scanAllApps: Bool
     public var markers: [WindowMarker]
     public var ignoredApps: [String]
-    /// Apps whose screen capture can see Peep Show's hidden banner ("vnc" for Apple Screen Sharing).
+    /// Apps whose screen capture can see Peep Show's hidden banner (`vncLeakyID` for Apple Screen
+    /// Sharing): use `leakyAppIDs` and `vncLeaky`.
     public var leakyApps: [String]
     public var soundEnabled: Bool
     public var soundName: String
@@ -111,64 +113,80 @@ public struct Settings: Codable, Equatable, Sendable {
         startAtLogin: true,
         panicHotkey: true,
         pausedUntil: nil)
-
-    public init(enabled: [Sensor: Bool], levels: [Sensor: Level], watchedApps: [String], scanAllApps: Bool,
-                markers: [WindowMarker], ignoredApps: [String], leakyApps: [String], soundEnabled: Bool,
-                soundName: String, hapticEnabled: Bool, styles: [Level: WarningStyle],
-                startAtLogin: Bool, panicHotkey: Bool, pausedUntil: Date?) {
-        self.enabled = enabled
-        self.levels = levels
-        self.watchedApps = watchedApps
-        self.scanAllApps = scanAllApps
-        self.markers = markers
-        self.ignoredApps = ignoredApps
-        self.leakyApps = leakyApps
-        self.soundEnabled = soundEnabled
-        self.soundName = soundName
-        self.hapticEnabled = hapticEnabled
-        self.styles = styles
-        self.startAtLogin = startAtLogin
-        self.panicHotkey = panicHotkey
-        self.pausedUntil = pausedUntil
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case enabled, levels, watchedApps, scanAllApps, markers, ignoredApps, leakyApps, soundEnabled,
-             soundName, hapticEnabled, styles, startAtLogin, panicHotkey, pausedUntil
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let d = Settings.defaults
-        func get<T: Decodable>(_ k: CodingKeys, _ fallback: T) -> T {
-            (try? c.decodeIfPresent(T.self, forKey: k)) ?? fallback
-        }
-        enabled = get(.enabled, d.enabled)
-        levels = get(.levels, d.levels)
-        watchedApps = get(.watchedApps, d.watchedApps)
-        scanAllApps = get(.scanAllApps, d.scanAllApps)
-        markers = get(.markers, d.markers)
-        ignoredApps = get(.ignoredApps, d.ignoredApps)
-        leakyApps = get(.leakyApps, d.leakyApps)
-        soundEnabled = get(.soundEnabled, d.soundEnabled)
-        soundName = get(.soundName, d.soundName)
-        hapticEnabled = get(.hapticEnabled, d.hapticEnabled)
-        styles = get(.styles, d.styles)
-        startAtLogin = get(.startAtLogin, d.startAtLogin)
-        panicHotkey = get(.panicHotkey, d.panicHotkey)
-        pausedUntil = try? c.decodeIfPresent(Date.self, forKey: .pausedUntil)
-    }
 }
 
 extension Settings {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Settings.defaults
+        self.init(enabled: c.decode(.enabled, or: d.enabled),
+                  levels: c.decode(.levels, or: d.levels),
+                  watchedApps: c.decode(.watchedApps, or: d.watchedApps),
+                  scanAllApps: c.decode(.scanAllApps, or: d.scanAllApps),
+                  markers: c.decode(.markers, or: d.markers),
+                  ignoredApps: c.decode(.ignoredApps, or: d.ignoredApps),
+                  leakyApps: c.decode(.leakyApps, or: d.leakyApps),
+                  soundEnabled: c.decode(.soundEnabled, or: d.soundEnabled),
+                  soundName: c.decode(.soundName, or: d.soundName),
+                  hapticEnabled: c.decode(.hapticEnabled, or: d.hapticEnabled),
+                  styles: c.decode(.styles, or: d.styles),
+                  startAtLogin: c.decode(.startAtLogin, or: d.startAtLogin),
+                  panicHotkey: c.decode(.panicHotkey, or: d.panicHotkey),
+                  pausedUntil: c.decode(.pausedUntil, or: nil))
+    }
+
     public func style(for level: Level) -> WarningStyle {
         styles[level] ?? (level == .gentle ? .gentle : .full)
+    }
+
+    /// Whether this sensor counts. Sensors missing from a stored blob count.
+    public func isEnabled(_ sensor: Sensor) -> Bool { enabled[sensor, default: true] }
+
+    public func level(for sensor: Sensor) -> Level { levels[sensor, default: .full] }
+
+    /// Stands for Apple Screen Sharing in `leakyApps`.
+    static let vncLeakyID = "vnc"
+
+    /// Apple Screen Sharing can see the hidden banner.
+    public var vncLeaky: Bool {
+        get { leakyApps.contains(Self.vncLeakyID) }
+        set {
+            leakyApps.removeAll { $0 == Self.vncLeakyID }
+            if newValue { leakyApps.append(Self.vncLeakyID) }
+        }
+    }
+
+    /// The real apps in `leakyApps`, without the Apple Screen Sharing entry.
+    public var leakyAppIDs: [String] {
+        get { leakyApps.filter { $0 != Self.vncLeakyID } }
+        set { leakyApps = newValue + (vncLeaky ? [Self.vncLeakyID] : []) }
     }
 
     /// When the current pause ends, or nil when not paused.
     public func pauseEnd(now: Date) -> Date? {
         guard let until = pausedUntil, until > now else { return nil }
         return until
+    }
+}
+
+/// Quick pauses offered in the menu and in Settings.
+public enum PausePreset: CaseIterable, Sendable {
+    case fifteenMinutes, oneHour, untilTomorrow
+
+    public func until(from now: Date, calendar: Calendar = .current) -> Date {
+        switch self {
+        case .fifteenMinutes: now.addingTimeInterval(15 * 60)
+        case .oneHour: now.addingTimeInterval(3600)
+        case .untilTomorrow: calendar.startOfDay(for: now.addingTimeInterval(86_400))
+        }
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// The value at `key`, or `fallback` when it's missing or unreadable, so new or broken keys
+    /// never wipe the rest.
+    func decode<T: Decodable>(_ key: Key, or fallback: T) -> T {
+        (try? decodeIfPresent(T.self, forKey: key)) ?? fallback
     }
 }
 

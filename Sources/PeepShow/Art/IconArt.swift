@@ -8,10 +8,12 @@ enum IconArt {
     /// The concept the app ships with.
     static let current: Concept = .sideEye
 
+    /// Apple's grid: the shape is 824/1024 of the canvas, centred, with a soft shadow around it.
+    static let insetRatio: CGFloat = 100 / 1024
+
     /// Draws the app icon filling `s`×`s` points in the current graphics context.
     static func drawAppIcon(_ concept: Concept, side s: CGFloat) {
-        // Apple's grid: the shape is 824/1024 of the canvas, centred, with a soft shadow.
-        let inset = s * 100 / 1024
+        let inset = s * insetRatio
         let rect = NSRect(x: inset, y: inset, width: s - inset * 2, height: s - inset * 2)
         let shape = NSBezierPath(roundedRect: rect, xRadius: rect.width * 0.225, yRadius: rect.width * 0.225)
         NSGraphicsContext.saveGraphicsState()

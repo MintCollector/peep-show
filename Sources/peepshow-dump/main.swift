@@ -42,7 +42,7 @@ if let pid = ProcessInfo.processInfo.environment["PEEPSHOW_PRINT_LOG_PID"], pid 
     }
 }
 print("accessibility=\(AccessibilityPermission.isGranted)")
-let scanner = PrivateWindowScanner(settings: { Settings.defaults }) { w in dump.update { $0.privateWindows = w } }
+let scanner = PrivateWindowScanner(settings: SettingsStore().settings) { w in dump.update { $0.privateWindows = w } }
 scanner.start()
 camera.start()
 mic.start()

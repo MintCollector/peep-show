@@ -45,12 +45,11 @@ public struct WarningEngine {
     }
 
     static func decide(_ s: Snapshot, settings: Settings, now: Date) -> Decision {
-        if let until = settings.pausedUntil, until > now { return .quiet }
-        guard !s.privateWindows.isEmpty else { return .quiet }
+        guard settings.pauseEnd(now: now) == nil, !s.privateWindows.isEmpty else { return .quiet }
         let reasons = s.live.filter { live in
-            settings.enabled[live.sensor] ?? true && !(live.app.map(settings.ignoredApps.contains) ?? false)
+            settings.isEnabled(live.sensor) && !(live.app.map(settings.ignoredApps.contains) ?? false)
         }
-        let level = reasons.map { settings.levels[$0.sensor] ?? .full }.max() ?? .none
+        let level = reasons.map { settings.level(for: $0.sensor) }.max() ?? .none
         return level == .none ? .quiet : Decision(level: level, reasons: reasons, privateWindows: s.privateWindows)
     }
 }

@@ -13,7 +13,7 @@ public final class VNCMonitor: @unchecked Sendable {
 
     public func start() {
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now(), repeating: 5)
+        t.schedule(deadline: .now(), repeating: 5, leeway: .seconds(2))
         t.setEventHandler { [weak self] in self?.check() }
         t.resume()
         timer = t

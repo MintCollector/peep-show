@@ -1,5 +1,6 @@
 import AppKit
 import PeepShowCore
+import PeepShowSystem
 import SwiftUI
 
 /// A coloured rounded tile with a white symbol, like System Settings.
@@ -150,7 +151,7 @@ private struct AppRow: View {
                 Text(bundleID).font(.caption).foregroundStyle(.tertiary)
             }
             Spacer()
-            if showInstalled && !AppIcons.isInstalled(bundleID) { Pill(text: "Not installed", tint: .secondary) }
+            if showInstalled && !AppIcons.isInstalled(bundleID) { Pill(text: "Not installed", tint: Theme.Tint.off) }
             Button(action: remove) { Image(systemName: "minus.circle.fill").font(.title3) }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
@@ -208,6 +209,40 @@ extension AppModel {
     }
 }
 
+extension AppModel {
+    /// Start at login goes through the login item, not just the setting.
+    var startAtLoginBinding: Binding<Bool> {
+        Binding(get: { self.settings.startAtLogin }, set: { self.setStartAtLogin($0) })
+    }
+}
+
+/// A title and a line of detail, with an optional leading icon and a control on the right edge.
+struct SettingRow<Leading: View, Trailing: View>: View {
+    let title: String
+    let detail: String
+    var detailTint: Color = .secondary
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: Theme.Space.m) {
+            leading
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.callout).foregroundStyle(detailTint)
+            }
+            Spacer(minLength: Theme.Space.l)
+            trailing
+        }
+    }
+}
+
+extension SettingRow where Leading == EmptyView {
+    init(title: String, detail: String, detailTint: Color = .secondary, @ViewBuilder trailing: () -> Trailing) {
+        self.init(title: title, detail: detail, detailTint: detailTint, leading: { EmptyView() }, trailing: trailing)
+    }
+}
+
 /// A title and a line of detail, with a switch on the right edge.
 struct SwitchRow: View {
     let title: String
@@ -216,13 +251,79 @@ struct SwitchRow: View {
     var detailTint: Color = .secondary
 
     var body: some View {
-        HStack(spacing: Theme.Space.m) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(detail).font(.callout).foregroundStyle(detailTint)
-            }
-            Spacer(minLength: Theme.Space.l)
-            Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden()
+        SettingRow(title: title, detail: detail, detailTint: detailTint) { SettingSwitch(title: title, isOn: $isOn) }
+    }
+}
+
+struct SettingSwitch: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View { Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden() }
+}
+
+/// A bold label on the left, a control on the right.
+struct LabeledRow<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack {
+            Text(title).font(.headline)
+            Spacer()
+            content
+        }
+    }
+}
+
+/// "Allowed", or a button to allow Accessibility.
+struct AccessibilityStatus: View {
+    let granted: Bool
+
+    var body: some View {
+        if granted {
+            Pill(text: "Allowed", tint: Theme.Tint.ok)
+        } else {
+            Button("Allow…") { AccessibilityPermission.openSettings() }.buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+/// The app icon at `size`, with the icon grid's transparent margin trimmed so it lines up with text.
+struct AppIconView: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(nsImage: IconArt.appIconImage(size: size))
+            .frame(width: size, height: size)
+            .padding(-size * IconArt.insetRatio)
+    }
+}
+
+extension Level {
+    var title: String {
+        switch self {
+        case .full: "Full alarm"
+        case .gentle: "Gentle"
+        case .none: "None"
+        }
+    }
+}
+
+extension PausePreset {
+    var buttonTitle: String {
+        switch self {
+        case .fifteenMinutes: "15 minutes"
+        case .oneHour: "1 hour"
+        case .untilTomorrow: "Until tomorrow"
+        }
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .fifteenMinutes: "Pause for 15 Minutes"
+        case .oneHour: "Pause for 1 Hour"
+        case .untilTomorrow: "Pause Until Tomorrow"
         }
     }
 }

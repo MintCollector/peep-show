@@ -19,8 +19,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         updateIcon()
     }
 
+    private var shownState: MenuIconState?
+
     func updateIcon() {
         let state = MenuIconState.from(model.decision, model.snapshot, canSee: model.accessibilityGranted)
+        guard state != shownState else { return }
+        shownState = state
         let (glyph, tint): (IconArt.Glyph, NSColor?) = switch state {
         case .idle: (.idle, nil)
         case .live: (.live, nil)
@@ -40,8 +44,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let s = model.snapshot
-        // Degraded detection: a share may be live, so keep the menu neutral too.
-        let sharing = s.isSharingScreen || s.screenDetectionDegraded
+        let sharing = s.mayBeSeen
         menu.addItem(disabled(statusLine(sharing: sharing)))
         if s.screenDetectionDegraded { menu.addItem(disabled("Screen detection degraded")) }
         if !model.accessibilityGranted {
@@ -49,18 +52,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             menu.addItem(action("Grant Accessibility…") { AccessibilityPermission.openSettings() })
         }
         menu.addItem(.separator())
-        if let until = model.settings.pausedUntil, until > Date() {
+        if let until = model.settings.pauseEnd(now: Date()) {
             menu.addItem(disabled("Paused until \(until.formatted(date: .omitted, time: .shortened))"))
             menu.addItem(action("Resume") { [model] in model.pause(until: nil) })
         } else {
-            menu.addItem(action("Pause for 15 Minutes") { [model] in model.pause(until: Date().addingTimeInterval(15 * 60)) })
-            menu.addItem(action("Pause for 1 Hour") { [model] in model.pause(until: Date().addingTimeInterval(3600)) })
-            menu.addItem(action("Pause Until Tomorrow") { [model] in
-                model.pause(until: Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400)))
-            })
+            for preset in PausePreset.allCases {
+                menu.addItem(action(preset.menuTitle) { [model] in model.pause(until: preset.until(from: Date())) })
+            }
         }
         if model.decision.level > .none { menu.addItem(action(sharing ? "Dismiss" : "Dismiss Warning") { [model] in model.dismiss() }) }
-        if !sharing, !model.privateWindowsEmpty {
+        if !sharing, !s.privateWindows.isEmpty {
             menu.addItem(action("Close Private Windows") { [model] in model.closeAllPrivateWindows() })
         }
         menu.addItem(.separator())
@@ -75,8 +76,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let d = model.decision
         if sharing { return "Meeting live" }
         if d.level > .none { return "Warning: \(Describe.reasons(d))" }
-        let live = model.snapshot.live.map(Describe.reason)
-        return live.isEmpty ? "Nothing live" : live.joined(separator: " · ")
+        let live = model.snapshot.live
+        return live.isEmpty ? "Nothing live" : Describe.live(live)
     }
 
     private func disabled(_ title: String) -> NSMenuItem {
@@ -86,8 +87,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func action(_ title: String, key: String = "", _ run: @escaping () -> Void) -> NSMenuItem {
-        let i = ClosureMenuItem(title: title, keyEquivalent: key, run: run)
-        return i
+        ClosureMenuItem(title: title, keyEquivalent: key, run: run)
     }
 }
 

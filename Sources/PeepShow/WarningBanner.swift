@@ -7,9 +7,12 @@ import SwiftUI
 final class WarningBanner {
     private var panel: NSPanel?
     private var raiseTimer: Timer?
+    /// What's on screen now, so an unchanged refresh doesn't rebuild the view (and restart its flash).
+    private var shown: (decision: Decision, placement: BannerPlacement, style: WarningStyle)?
     var onDismiss: () -> Void = {}
 
     func show(_ d: Decision, placement: BannerPlacement, style: WarningStyle) {
+        if let shown, shown.decision == d, shown.placement == placement, shown.style == style { return }
         guard case let .display(id) = placement,
               let screen = NSScreen.screens.first(where: { $0.displayID == id }) ?? NSScreen.main else { return }
         let frame = Self.frame(on: screen, size: style.size, position: style.position)
@@ -21,6 +24,7 @@ final class WarningBanner {
         p.setFrame(frame, display: true)
         p.orderFrontRegardless()
         panel = p
+        shown = (d, placement, style)
         // Something else at the same level can still cover it: re-raise every second.
         if raiseTimer == nil {
             raiseTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak p] _ in
@@ -30,6 +34,7 @@ final class WarningBanner {
     }
 
     func hide() {
+        shown = nil
         raiseTimer?.invalidate()
         raiseTimer = nil
         panel?.orderOut(nil)
@@ -76,9 +81,7 @@ struct BannerView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
             // Peep Show's own face, not a warning sign: harmless if a share ever shows it.
-            Image(nsImage: IconArt.appIconImage(size: big ? 84 : 54))
-                .frame(width: big ? 84 : 54, height: big ? 84 : 54)
-                .padding(big ? -8 : -5)
+            AppIconView(size: big ? 84 : 54)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.system(size: big ? 30 : 18, weight: .heavy))
                 if !reasons.isEmpty { Text(reasons).font(.system(size: big ? 17 : 13, weight: .semibold)) }

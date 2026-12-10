@@ -20,21 +20,21 @@ public struct WindowMarker: Codable, Equatable, Hashable, Sendable {
         self.skipApps = skipApps
     }
 
-    enum CodingKeys: String, CodingKey { case field, match, text, skipApps }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        field = try c.decode(Field.self, forKey: .field)
-        match = try c.decode(Match.self, forKey: .match)
-        text = try c.decode(String.self, forKey: .text)
-        skipApps = (try? c.decodeIfPresent([String].self, forKey: .skipApps)) ?? []
-    }
-
     func matches(title: String?, identifier: String?, bundleID: String?) -> Bool {
         if let bundleID, skipApps.contains(bundleID) { return false }
         guard let value = (field == .title ? title : identifier)?.lowercased(), !text.isEmpty else { return false }
         let t = text.lowercased()
         return match == .suffix ? value.hasSuffix(t) : value.contains(t)
+    }
+}
+
+extension WindowMarker {
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(field: try c.decode(Field.self, forKey: .field),
+                  match: try c.decode(Match.self, forKey: .match),
+                  text: try c.decode(String.self, forKey: .text),
+                  skipApps: c.decode(.skipApps, or: []))
     }
 }
 

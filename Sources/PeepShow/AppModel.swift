@@ -21,7 +21,7 @@ final class AppModel: ObservableObject {
     let store: SettingsStore
     private var engine = WarningEngine()
     private let banner = WarningBanner()
-    private var camera = false
+    /// When the camera came on; nil while it's off.
     private var cameraSince: Date?
     /// What the rules decided, before any test banner is laid over it.
     private var real: Decision = .quiet
@@ -38,10 +38,8 @@ final class AppModel: ObservableObject {
     private var pollTimer: Timer?
     private var pauseTimer: Timer?
     private var screenMonitor: ScreenShareMonitor?
-    private var testUntil: Date?
-    private var testLevel: Level = .full
-    private var lastLiveCount = -1
-    private var previousSnapshotLiveEmpty = true
+    private var test: (level: Level, until: Date)?
+    private var testShowing: Bool { (test?.until ?? .distantPast) > Date() }
     /// Called when the banner can't be shown safely and the menu should open instead.
     var openMenu: () -> Void = {}
 
@@ -57,11 +55,10 @@ final class AppModel: ObservableObject {
         let scr = ScreenShareMonitor { [weak self] s in onMain(self) { $0.screen = s; $0.refresh() } }
         let vnc = VNCMonitor { [weak self] on in onMain(self) { $0.vnc = on; $0.refresh() } }
         let route = AudioRouteMonitor { [weak self] r in onMain(self) { $0.route = r } }
-        let store = self.store
-        let scanner = PrivateWindowScanner(settings: { store.settings }) { [weak self] w in
+        let scanner = PrivateWindowScanner(settings: settings) { [weak self] w in
             onMain(self) { $0.privateWindows = w; $0.refresh() }
         }
-        monitors = [cam, mic, scr, vnc, route]
+        monitors = [cam, mic, vnc, route]
         screenMonitor = scr
         self.scanner = scanner
         cam.start(); mic.start(); scr.start(); vnc.start(); route.start()
@@ -104,7 +101,6 @@ final class AppModel: ObservableObject {
     }
 
     private func cameraChanged(_ on: Bool) {
-        camera = on
         cameraSince = on ? Date() : nil
         refresh()
         // An unnamed camera waits for its app's name; re-check once the wait is over.
@@ -136,18 +132,21 @@ final class AppModel: ObservableObject {
             setStartAtLogin(settings.startAtLogin)
             return
         }
-        let enabled = SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval
+        let status = SMAppService.mainApp.status
+        let enabled = status == .enabled || status == .requiresApproval
         if enabled != settings.startAtLogin { update { $0.startAtLogin = enabled } }
     }
 
     func update(_ change: (inout Settings) -> Void) {
-        var s = settings
+        let old = settings
+        var s = old
         change(&s)
+        guard s != old else { return }
         store.settings = s
         settings = s
-        scanner?.rescan()
-        schedulePauseEnd()
-        updateHotKey()
+        scanner?.settings = s
+        if s.pausedUntil != old.pausedUntil { schedulePauseEnd() }
+        if s.panicHotkey != old.panicHotkey { updateHotKey() }
         refresh()
     }
 
@@ -169,8 +168,9 @@ final class AppModel: ObservableObject {
     func setStartAtLogin(_ on: Bool) {
         let service = SMAppService.mainApp
         do {
-            if on, service.status != .enabled { try service.register() }
-            if !on, service.status == .enabled { try service.unregister() }
+            let enabled = service.status == .enabled
+            if on, !enabled { try service.register() }
+            if !on, enabled { try service.unregister() }
             loginItemProblem = service.status == .requiresApproval
                 ? "Approve Peep Show in System Settings > General > Login Items." : nil
         } catch {
@@ -181,8 +181,8 @@ final class AppModel: ObservableObject {
 
     func dismiss() {
         // Dismissing the test banner ends the test only; a real warning beneath stays.
-        if let until = testUntil, until > Date() {
-            testUntil = nil
+        if testShowing {
+            test = nil
         } else {
             engine.dismiss()
         }
@@ -192,40 +192,39 @@ final class AppModel: ObservableObject {
     func pause(until: Date?) { update { $0.pausedUntil = until } }
 
     func testWarning(level: Level = .full) {
-        testLevel = level
-        testUntil = Date().addingTimeInterval(5)
+        test = (level, Date().addingTimeInterval(5))
         refresh()
-        let output = AlertOutputChooser.choose(level: level, settings: settings, route: route, snapshot: snapshot)
-        Alerts.fire(output, soundName: settings.soundName)
+        alert(level)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.1) { [weak self] in self?.refresh() }
     }
 
     private func refresh() {
         var live: [LiveSensor] = []
         let dots = screen.attributions
-        live += CameraSensor.live(on: camera, since: cameraSince, attributions: dots,
+        live += CameraSensor.live(on: cameraSince != nil, since: cameraSince, attributions: dots,
                                   ignoredApps: settings.ignoredApps, now: Date())
         live += mic
         live += dots.filter { $0.sensor == .screen }.map { LiveSensor(sensor: .screen, app: $0.app) }
         if vnc { live.append(LiveSensor(sensor: .vnc, app: nil)) }
 
-        snapshot = Snapshot(live: live, privateWindows: privateWindows, shareFilter: screen.shareFilter,
-                            shareAudio: screen.shareAudio, screenDetectionDegraded: screen.degraded)
+        let old = snapshot
+        let new = Snapshot(live: live, privateWindows: privateWindows, shareFilter: screen.shareFilter,
+                           shareAudio: screen.shareAudio, screenDetectionDegraded: screen.degraded)
+        // Assign only on change: every @Published write redraws the menu bar icon and Settings.
+        if new != old { snapshot = new }
         let realNext = engine.evaluate(snapshot, settings: settings, now: Date())
         var next = realNext
-        if let until = testUntil, until > Date() {
-            next = Decision(level: testLevel, reasons: [LiveSensor(sensor: .screen, app: "Test")],
+        if let test, testShowing {
+            next = Decision(level: test.level, reasons: [LiveSensor(sensor: .screen, app: "Test")],
                             privateWindows: [PrivateWindow(bundleID: "test", appName: "Test", windowKey: "test", displayID: nil)])
         }
         let previous = decision
         // Something just went live: look for private windows now, not at the next poll.
-        if previousSnapshotLiveEmpty && !snapshot.live.isEmpty { scanner?.scheduleRescan() }
-        previousSnapshotLiveEmpty = snapshot.live.isEmpty
-        if next.level != previous.level || snapshot.live.count != (self.lastLiveCount) {
+        if old.live.isEmpty && !snapshot.live.isEmpty { scanner?.scheduleRescan() }
+        if next.level != previous.level || snapshot.live.count != old.live.count {
             log.debug("level=\(String(describing: next.level), privacy: .public) live=\(self.snapshot.live.count, privacy: .public) private=\(self.snapshot.privateWindows.count, privacy: .public) ax=\(self.accessibilityGranted, privacy: .public)")
-            lastLiveCount = snapshot.live.count
         }
-        decision = next
+        if next != previous { decision = next }
         pollWhileLive()
         let previousReal = real
         real = realNext
@@ -239,9 +238,7 @@ final class AppModel: ObservableObject {
             banner.hide()
             return
         }
-        let screens = NSScreen.screens.compactMap(\.displayID)
-        let placement = BannerPlacement.place(decision: d, snapshot: snapshot, settings: settings,
-                                              activeDisplays: screens, mainDisplay: CGMainDisplayID())
+        let placement = placement(for: d)
         if case .menuOnly = placement {
             banner.hide()
         } else {
@@ -249,25 +246,45 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func placement(for d: Decision) -> BannerPlacement {
+        BannerPlacement.place(decision: d, snapshot: snapshot, settings: settings,
+                              activeDisplays: NSScreen.screens.compactMap(\.displayID), mainDisplay: CGMainDisplayID())
+    }
+
+    private func alert(_ level: Level) {
+        let output = AlertOutputChooser.choose(level: level, settings: settings, route: route, snapshot: snapshot)
+        Alerts.fire(output, soundName: settings.soundName)
+    }
+
     /// Starts the escalation clock when a real warning appears or gets louder; stops it when quiet.
     private func trackEscalation(previous: Decision) {
         if real.level == .none {
             realShownSince = nil
-            escalationTimer?.invalidate()
-            escalationTimer = nil
-            return
+        } else if previous.level < real.level {
+            realShownSince = Date()
         }
-        if previous.level < real.level { realShownSince = Date() }
-        guard escalationTimer == nil, settings.style(for: real.level).escalation != .none else { return }
-        escalationTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        scheduleEscalation()
+    }
+
+    /// One wake-up for when the current warning's escalation falls due, if it has one.
+    private func scheduleEscalation() {
+        escalationTimer?.invalidate()
+        escalationTimer = nil
+        let style = settings.style(for: real.level)
+        guard real.level > .none, style.escalation != .none, let since = realShownSince else { return }
+        let t = Timer(fire: since.addingTimeInterval(TimeInterval(style.escalateAfter)), interval: 0, repeats: false) { [weak self] _ in
             onMain(self) { $0.escalateIfDue() }
         }
+        RunLoop.main.add(t, forMode: .common)
+        escalationTimer = t
     }
 
     private func escalateIfDue() {
-        guard let action = Escalation.due(shownSince: realShownSince, now: Date(), style: settings.style(for: real.level)) else { return }
-        perform(action, on: real.privateWindows)
-        realShownSince = Date() // try again later if the window survives
+        if let action = Escalation.due(shownSince: realShownSince, now: Date(), style: settings.style(for: real.level)) {
+            perform(action, on: real.privateWindows)
+            realShownSince = Date() // try again later if the window survives
+        }
+        scheduleEscalation()
     }
 
     private func perform(_ action: PrivateWindowAction, on windows: [PrivateWindow]) {
@@ -281,9 +298,6 @@ final class AppModel: ObservableObject {
     /// Alerts and actions for real warnings only, once per new situation.
     private func act(_ d: Decision, previous: Decision) {
         guard d.level > .none else { return }
-        let screens = NSScreen.screens.compactMap(\.displayID)
-        let placement = BannerPlacement.place(decision: d, snapshot: snapshot, settings: settings,
-                                              activeDisplays: screens, mainDisplay: CGMainDisplayID())
         // Alert once per new situation, not on every refresh.
         let isNew = previous.level < d.level || !Set(d.reasons).isSubset(of: Set(previous.reasons))
             || !Set(d.privateWindows).isSubset(of: Set(previous.privateWindows))
@@ -291,9 +305,8 @@ final class AppModel: ObservableObject {
         if let plan = PrivateWindowActions.plan(decision: d, previous: previous, settings: settings) {
             perform(plan.action, on: plan.windows)
         }
-        let output = AlertOutputChooser.choose(level: d.level, settings: settings, route: route, snapshot: snapshot)
-        Alerts.fire(output, soundName: settings.soundName)
-        if case .menuOnly = placement {
+        alert(d.level)
+        if case .menuOnly = placement(for: d) {
             Alerts.fire(.haptic, soundName: settings.soundName)
             // The menu runs its own tracking loop; don't run it inside refresh().
             DispatchQueue.main.async { [weak self] in self?.openMenu() }
@@ -328,7 +341,6 @@ enum Describe {
     static func appName(_ bundleID: String?) -> String {
         guard let id = bundleID else { return "an app" }
         if id == "System" { return "macOS" }
-        if id == "Test" { return "Test" }
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
             return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
         }
@@ -344,17 +356,19 @@ enum Describe {
         }
     }
 
-    static func reasons(_ d: Decision) -> String {
-        var seen = Set<String>()
-        return d.reasons.map(reason).filter { seen.insert($0).inserted }.joined(separator: " · ")
+    /// What's live, once each: "Screen shared by zoom.us · Mic on".
+    static func live(_ sensors: [LiveSensor]) -> String {
+        unique(sensors.map(reason)).joined(separator: " · ")
     }
+
+    static func reasons(_ d: Decision) -> String { live(d.reasons) }
 
     static func windows(_ d: Decision) -> String {
-        var seen = Set<String>()
-        return d.privateWindows.map(\.appName).filter { seen.insert($0).inserted }.joined(separator: ", ")
+        unique(d.privateWindows.map(\.appName)).joined(separator: ", ")
     }
-}
 
-extension AppModel {
-    var privateWindowsEmpty: Bool { snapshot.privateWindows.isEmpty }
+    private static func unique(_ items: [String]) -> [String] {
+        var seen = Set<String>()
+        return items.filter { seen.insert($0).inserted }
+    }
 }

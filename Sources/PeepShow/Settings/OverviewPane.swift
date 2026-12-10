@@ -26,21 +26,16 @@ struct OverviewPane: View {
                 LazyVGrid(columns: columns, spacing: Theme.Space.m) {
                     ForEach(Sensor.allCases, id: \.self) { sensor in
                         SensorCard(sensor: sensor, live: model.snapshot.live.filter { $0.sensor == sensor },
-                                   enabled: model.settings.enabled[sensor] ?? true)
+                                   enabled: model.settings.isEnabled(sensor))
                     }
                     PrivateCard(count: model.snapshot.privateWindows.count)
                 }
             }
 
             Card {
-                HStack(spacing: Theme.Space.m) {
+                SettingRow(title: "Try the warning", detail: "Shows the banner for 5 seconds. Screen shares never see it.") {
                     IconTile(symbol: "exclamationmark.triangle.fill", tint: Theme.Brand.red, size: 32)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Try the warning").font(.headline)
-                        Text("Shows the banner for 5 seconds. Screen shares never see it.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                } trailing: {
                     Button("Test Warning") { model.testWarning() }
                         .buttonStyle(.borderedProminent).tint(Theme.Brand.red).controlSize(.large)
                 }
@@ -63,8 +58,8 @@ private struct SensorCard: View {
             HStack(alignment: .top) {
                 IconTile(symbol: sensor.symbol, tint: enabled ? sensor.tint : .gray, size: 30)
                 Spacer()
-                if !enabled { Pill(text: "Not watched", tint: .secondary) }
-                else if live.isEmpty { Pill(text: "Off", tint: .secondary) }
+                if !enabled { Pill(text: "Not watched", tint: Theme.Tint.off) }
+                else if live.isEmpty { Pill(text: "Off", tint: Theme.Tint.off) }
                 else { Pill(text: "Live", tint: sensor.tint, filled: true) }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -84,7 +79,7 @@ private struct PrivateCard: View {
             HStack(alignment: .top) {
                 IconTile(symbol: "eye.slash.fill", tint: count > 0 ? Theme.Brand.red : .gray, size: 30)
                 Spacer()
-                Pill(text: count > 0 ? "\(count) open" : "None", tint: count > 0 ? Theme.Brand.red : .secondary, filled: count > 0)
+                Pill(text: count > 0 ? "\(count) open" : "None", tint: count > 0 ? Theme.Brand.red : Theme.Tint.off, filled: count > 0)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Private windows").font(.headline)

@@ -1,6 +1,5 @@
 import AppKit
 import PeepShowCore
-import PeepShowSystem
 import SwiftUI
 
 /// Shown once, on first launch: what Peep Show does and the two things to set up.
@@ -15,21 +14,14 @@ final class WelcomeWindow {
     static var needed: Bool { !UserDefaults.standard.bool(forKey: shownKey) }
 
     func show() {
-        if window == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: WelcomeView(model: model) { [weak self] in
+        let w = window ?? NSWindow.hiddenFromShares(
+            NSHostingController(rootView: WelcomeView(model: model) { [weak self] in
                 UserDefaults.standard.set(true, forKey: Self.shownKey)
                 self?.window?.close()
-            }))
-            w.title = "Welcome to Peep Show"
-            w.styleMask = [.titled, .closable, .fullSizeContentView]
-            w.titlebarAppearsTransparent = true
-            w.sharingType = .none
-            w.isReleasedWhenClosed = false
-            w.center()
-            window = w
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+            }),
+            title: "Welcome to Peep Show", style: [.titled, .closable, .fullSizeContentView])
+        window = w
+        w.bringToFront()
     }
 }
 
@@ -40,7 +32,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xl) {
             HStack(spacing: Theme.Space.m) {
-                Image(nsImage: IconArt.appIconImage(size: 72)).frame(width: 72, height: 72).padding(-8)
+                AppIconView(size: 72)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Welcome to Peep Show").font(.title.weight(.bold))
                     Text("A private window open while you’re on a call or sharing? You’ll know first.")
@@ -51,12 +43,10 @@ struct WelcomeView: View {
             VStack(spacing: Theme.Space.m) {
                 step(1, "Allow Accessibility", "So Peep Show can read browser window titles. Nothing is stored or sent.",
                      done: model.accessibilityGranted) {
-                    if model.accessibilityGranted { Pill(text: "Allowed", tint: Theme.Tint.ok) }
-                    else { Button("Allow…") { AccessibilityPermission.openSettings() }.buttonStyle(.borderedProminent) }
+                    AccessibilityStatus(granted: model.accessibilityGranted)
                 }
                 step(2, "Start at login", "Peep Show sits quietly in the menu bar.", done: model.settings.startAtLogin) {
-                    Toggle("", isOn: Binding(get: { model.settings.startAtLogin }, set: { model.setStartAtLogin($0) }))
-                        .toggleStyle(.switch).labelsHidden()
+                    SettingSwitch(title: "Start at login", isOn: model.startAtLoginBinding)
                 }
                 step(3, "See the warning", "Only you see it. Screen shares and recordings don’t.", done: false) {
                     Button("Test Warning") { model.testWarning() }
@@ -77,18 +67,14 @@ struct WelcomeView: View {
     private func step(_ n: Int, _ title: String, _ detail: String, done: Bool,
                       @ViewBuilder control: () -> some View) -> some View {
         Card {
-            HStack(spacing: Theme.Space.m) {
+            SettingRow(title: title, detail: detail) {
                 ZStack {
                     Circle().fill(done ? Theme.Tint.ok : Color.secondary.opacity(0.2))
                     if done { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white) }
                     else { Text("\(n)").font(.system(size: 13, weight: .bold)) }
                 }
                 .frame(width: 26, height: 26)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Text(detail).font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
+            } trailing: {
                 control()
             }
         }

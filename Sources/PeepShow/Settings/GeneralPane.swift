@@ -1,5 +1,4 @@
 import PeepShowCore
-import PeepShowSystem
 import SwiftUI
 
 struct GeneralPane: View {
@@ -10,26 +9,17 @@ struct GeneralPane: View {
             PaneHeader(title: "General", subtitle: "Startup, pausing and permissions.")
 
             Card {
-                HStack(spacing: Theme.Space.m) {
+                SettingRow(title: "Accessibility", detail: "Lets Peep Show read browser window titles. Nothing is stored or sent.") {
                     IconTile(symbol: "hand.raised.fill", tint: .blue, size: 34)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Accessibility").font(.headline)
-                        Text("Lets Peep Show read browser window titles. Nothing is stored or sent.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if model.accessibilityGranted {
-                        Pill(text: "Allowed", tint: Theme.Tint.ok)
-                    } else {
-                        Button("Allow…") { AccessibilityPermission.openSettings() }.buttonStyle(.borderedProminent)
-                    }
+                } trailing: {
+                    AccessibilityStatus(granted: model.accessibilityGranted)
                 }
             }
 
             Card {
                 SwitchRow(title: "Start at login",
                           detail: model.loginItemProblem ?? "Peep Show starts quietly in the menu bar.",
-                          isOn: Binding(get: { model.settings.startAtLogin }, set: { model.setStartAtLogin($0) }),
+                          isOn: model.startAtLoginBinding,
                           detailTint: model.loginItemProblem == nil ? .secondary : Theme.Tint.attention)
             }
 
@@ -42,7 +32,7 @@ struct GeneralPane: View {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 SectionLabel(text: "Pause")
                 Card {
-                    if let until = model.settings.pausedUntil, until > Date() {
+                    if let until = model.settings.pauseEnd(now: Date()) {
                         HStack {
                             Image(systemName: "pause.circle.fill").font(.title2).foregroundStyle(.secondary)
                             Text("Paused until \(until.formatted(date: .abbreviated, time: .shortened))").font(.headline)
@@ -52,10 +42,8 @@ struct GeneralPane: View {
                     } else {
                         Text("No warnings for a while. Detection keeps running.").font(.callout).foregroundStyle(.secondary)
                         HStack(spacing: Theme.Space.s) {
-                            Button("15 minutes") { model.pause(until: Date().addingTimeInterval(15 * 60)) }
-                            Button("1 hour") { model.pause(until: Date().addingTimeInterval(3600)) }
-                            Button("Until tomorrow") {
-                                model.pause(until: Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400)))
+                            ForEach(PausePreset.allCases, id: \.self) { preset in
+                                Button(preset.buttonTitle) { model.pause(until: preset.until(from: Date())) }
                             }
                         }
                         .controlSize(.large)

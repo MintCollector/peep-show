@@ -34,4 +34,8 @@ public struct Snapshot: Equatable, Sendable {
 
     /// A screen capture or Apple Screen Sharing is live: anything on screen may be seen.
     public var isSharingScreen: Bool { live.contains { $0.sensor == .screen || $0.sensor == .vnc } }
+
+    /// The screen may be seen by others: a share is live, or detection is degraded so one might be.
+    /// The menu bar then looks idle and never says "private".
+    public var mayBeSeen: Bool { isSharingScreen || screenDetectionDegraded }
 }

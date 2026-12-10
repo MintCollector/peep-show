@@ -3,9 +3,8 @@ import SwiftUI
 /// Peep Show's design tokens. Native first: system fonts and colours; red only for the warning.
 enum Theme {
     enum Brand {
-        /// The warning red, also used for the banner and the app's signature.
+        /// The warning red for Settings. The banner's own colours are `BannerColor.swiftUI`.
         static let red = Color(red: 0.86, green: 0.12, blue: 0.16)
-        static let redDeep = Color(red: 0.62, green: 0.05, blue: 0.09)
     }
 
     enum Tint {
@@ -32,7 +31,6 @@ enum Theme {
     }
 
     enum Radius {
-        static let tile: CGFloat = 7
         static let card: CGFloat = 12
     }
 
