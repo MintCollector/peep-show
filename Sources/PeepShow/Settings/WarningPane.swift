@@ -10,7 +10,7 @@ struct WarningPane: View {
         switch a {
         case .none: "The banner only."
         case .closeWindows: "Closes the private window. The app’s other windows stay."
-        case .quitApp: "Quits the whole app, normal windows too. Forced after 3 seconds."
+        case .quitApp: "Kills the whole app at once, like pkill -9. Normal windows go too."
         }
     }
 
@@ -93,7 +93,7 @@ struct WarningPane: View {
                     Picker("Private window", selection: style.action) {
                         Text("Leave open").tag(PrivateWindowAction.none)
                         Text("Close it").tag(PrivateWindowAction.closeWindows)
-                        Text("Quit the app").tag(PrivateWindowAction.quitApp)
+                        Text("Kill the app").tag(PrivateWindowAction.quitApp)
                     }
                     .labelsHidden().frame(maxWidth: 180)
                 }

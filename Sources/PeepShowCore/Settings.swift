@@ -14,7 +14,8 @@ public enum PrivateWindowAction: String, Codable, CaseIterable, Sendable {
     case none
     /// Close just the private windows; the app and its other windows stay.
     case closeWindows
-    /// Quit the app that owns the private window, forcing it after a few seconds.
+    /// Kill the app that owns the private window at once (SIGKILL). Raw value kept from when it
+    /// asked the app to quit, so saved settings still load.
     case quitApp
 }
 

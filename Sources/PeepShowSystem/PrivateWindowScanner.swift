@@ -104,17 +104,11 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         scheduleRescan()
     }
 
-    /// Quits each app that owns one of these windows; forces it if it's still running after 3 s
-    /// (a "close all tabs?" prompt, or a hung app).
-    public func quitApps(owning windows: [PrivateWindow]) {
-        let pids = Set(windows.compactMap { found[$0.identity]?.pid })
-        for pid in pids {
-            guard let app = NSRunningApplication(processIdentifier: pid) else { continue }
-            app.terminate()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                if !app.isTerminated { app.forceTerminate() }
-            }
-        }
+    /// Kills each app that owns one of these windows at once, like `pkill -9`: no quit request,
+    /// so no "close all tabs?" prompt can stop it.
+    public func killApps(owning windows: [PrivateWindow]) {
+        for pid in Set(windows.compactMap { found[$0.identity]?.pid }) { kill(pid, SIGKILL) }
+        scheduleRescan()
     }
 
     private func removeObserver(_ pid: pid_t) {

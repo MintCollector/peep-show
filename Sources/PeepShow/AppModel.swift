@@ -178,7 +178,7 @@ final class AppModel: ObservableObject {
         if let plan = PrivateWindowActions.plan(decision: d, previous: previous, settings: settings) {
             switch plan.action {
             case .closeWindows: scanner?.close(plan.windows)
-            case .quitApp: scanner?.quitApps(owning: plan.windows)
+            case .quitApp: scanner?.killApps(owning: plan.windows)
             case .none: break
             }
         }
