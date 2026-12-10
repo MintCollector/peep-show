@@ -109,3 +109,28 @@ private let fullDecision = Decision(level: .full, reasons: [zoomShare], privateW
     let custom = #"{"color":"red","size":"large","position":"top","flash":false,"alert":true,"text":"Close it!"}"#
     #expect(try JSONDecoder().decode(WarningStyle.self, from: Data(custom.utf8)).text == "Close it!")
 }
+
+@Test func defaultLooks() {
+    #expect(Settings.defaults.look(for: .full) == .alert)
+    #expect(Settings.defaults.look(for: .gentle) == .card)
+}
+
+@Test func savedStylesWithoutALookGetTheLevelDefault() throws {
+    var old = Settings.defaults
+    old.styles[.full]?.look = nil
+    old.styles[.gentle]?.look = nil
+    let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(old))
+    #expect(back.look(for: .full) == .alert)
+    #expect(back.look(for: .gentle) == .card)
+}
+
+@Test func lookRoundTrips() throws {
+    var s = Settings.defaults
+    s.styles[.gentle]?.look = .capsule
+    let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
+    #expect(back.look(for: .gentle) == .capsule)
+}
+
+@Test func onlyBoldUsesSizeAndPosition() {
+    #expect(BannerLook.allCases.filter(\.usesSizeAndPosition) == [.bold])
+}

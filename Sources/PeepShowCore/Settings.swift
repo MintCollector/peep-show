@@ -9,6 +9,15 @@ public enum BannerSize: String, Codable, CaseIterable, Sendable { case medium, l
 public enum BannerPosition: String, Codable, CaseIterable, Sendable { case top, topRight, center }
 public enum BannerColor: String, Codable, CaseIterable, Sendable { case red, orange, yellow, blue, purple }
 
+/// How the banner looks. Each look sets its own size and place, except Bold.
+public enum BannerLook: String, Codable, CaseIterable, Sendable {
+    /// Notification card, top right. Capsule: a dark bar, top centre. Alert: a card in the centre.
+    /// Bold: a solid slab of colour, sized and placed by the Size and Position settings.
+    case card, capsule, alert, bold
+
+    public var usesSizeAndPosition: Bool { self == .bold }
+}
+
 /// What to do to a private window when a warning level appears.
 public enum PrivateWindowAction: String, Codable, CaseIterable, Sendable {
     case none
@@ -33,6 +42,8 @@ public struct WarningStyle: Codable, Equatable, Sendable {
     /// What to do if this warning is still showing (not dismissed) after `escalateAfter` seconds.
     public var escalation: PrivateWindowAction = .none
     public var escalateAfter: Int = 15
+    /// Nil in settings saved before looks existed: `Settings.look(for:)` gives the level's default.
+    public var look: BannerLook?
 
     /// Safe if a share ever shows it: says nothing about private windows.
     public static let defaultText = "Heads up: you’re live"
@@ -55,8 +66,16 @@ public struct WarningStyle: Codable, Equatable, Sendable {
         return t.isEmpty ? Self.defaultText : t
     }
 
-    public static let gentle = WarningStyle(color: .orange, size: .large, position: .top, flash: false, alert: false)
-    public static let full = WarningStyle(color: .red, size: .large, position: .top, flash: false, alert: true)
+    public static let gentle: WarningStyle = {
+        var s = WarningStyle(color: .orange, size: .large, position: .top, flash: false, alert: false)
+        s.look = .card
+        return s
+    }()
+    public static let full: WarningStyle = {
+        var s = WarningStyle(color: .red, size: .large, position: .top, flash: false, alert: true)
+        s.look = .alert
+        return s
+    }()
 }
 
 extension WarningStyle {
@@ -73,6 +92,7 @@ extension WarningStyle {
         action = c.decode(.action, or: d.action)
         escalation = c.decode(.escalation, or: d.escalation)
         escalateAfter = c.decode(.escalateAfter, or: d.escalateAfter)
+        look = try? c.decodeIfPresent(BannerLook.self, forKey: .look)
     }
 }
 
@@ -140,6 +160,11 @@ extension Settings {
 
     public func style(for level: Level) -> WarningStyle {
         styles[level] ?? (level == .gentle ? .gentle : .full)
+    }
+
+    /// The level's look: its own, or the level's default when none was saved.
+    public func look(for level: Level) -> BannerLook {
+        style(for: level).look ?? (level == .gentle ? WarningStyle.gentle : .full).look ?? .bold
     }
 
     /// Whether this sensor counts. Sensors missing from a stored blob count.

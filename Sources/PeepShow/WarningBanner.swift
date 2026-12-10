@@ -2,21 +2,24 @@ import AppKit
 import PeepShowCore
 import SwiftUI
 
-/// The banner's two lines under the headline.
+/// What the banner shows under the headline: the trigger icons and two lines.
 struct BannerContent: Equatable {
     let reasons: String
     let apps: String
+    /// The triggers whose icons are lit.
+    let lit: Set<Sensor>
 
-    init(reasons: String, apps: String) {
+    init(reasons: String, apps: String, lit: Set<Sensor>) {
         self.reasons = reasons
         self.apps = apps
+        self.lit = lit
     }
 
     init(_ d: Decision) {
-        self.init(reasons: Describe.reasons(d), apps: Describe.windows(d))
+        self.init(reasons: Describe.reasons(d), apps: Describe.windows(d), lit: BannerIcons.lit(d))
     }
 
-    static let test = BannerContent(reasons: "Test warning", apps: "Only you can see this")
+    static let test = BannerContent(reasons: "Test warning", apps: "Only you can see this", lit: Set(BannerIcons.order))
 }
 
 /// The warning banner, styled per level. Its window is kept out of screen shares and recordings.
@@ -25,23 +28,32 @@ final class WarningBanner {
     private var panel: NSPanel?
     private var raiseTimer: Timer?
     /// What's on screen now, so an unchanged refresh doesn't rebuild the view (and restart its flash).
-    private var shown: (content: BannerContent, placement: BannerPlacement, style: WarningStyle)?
+    private var shown: (content: BannerContent, placement: BannerPlacement, style: WarningStyle, look: BannerLook)?
     var onDismiss: () -> Void = {}
+    var onClose: () -> Void = {}
 
-    func show(_ content: BannerContent, placement: BannerPlacement, style: WarningStyle) {
-        if let shown, shown.content == content, shown.placement == placement, shown.style == style { return }
+    func show(_ content: BannerContent, placement: BannerPlacement, style: WarningStyle, look: BannerLook) {
+        if let shown, shown.content == content, shown.placement == placement, shown.style == style, shown.look == look { return }
         guard case let .display(id) = placement,
               let screen = NSScreen.screens.first(where: { $0.displayID == id }) ?? NSScreen.main else { return }
-        let frame = Self.frame(on: screen, size: style.size, position: style.position)
-        let view = BannerView(title: style.displayText, reasons: content.reasons, apps: content.apps,
+        let view = BannerView(look: look, title: style.displayText, reasons: content.reasons, apps: content.apps, lit: content.lit,
                               big: style.size != .medium, flash: style.flash, color: style.color.swiftUI,
+                              // Decided by what's drawn, not the clock: the test banner's button
+                              // closes nothing even if its time runs out mid-click.
+                              close: content == .test ? {} : { [weak self] in self?.onClose() },
                               dismiss: { [weak self] in self?.onDismiss() })
         let p = panel ?? Self.makePanel()
-        p.contentView = NSHostingView(rootView: view)
+        let host = NSHostingView(rootView: view)
+        p.contentView = host
+        let frame = look.usesSizeAndPosition
+            ? Self.frame(on: screen, size: style.size, position: style.position)
+            : Self.frame(on: screen, look: look, size: host.fittingSize)
         p.setFrame(frame, display: true)
+        // The shadow follows the look's shape. Recompute it once SwiftUI has drawn the new look.
+        DispatchQueue.main.async { [weak p] in p?.invalidateShadow() }
         p.orderFrontRegardless()
         panel = p
-        shown = (content, placement, style)
+        shown = (content, placement, style, look)
         // Something else at the same level can still cover it: re-raise every second.
         if raiseTimer == nil {
             raiseTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak p] _ in
@@ -70,6 +82,17 @@ final class WarningBanner {
         return p
     }
 
+    /// Where an Apple-style look sits: the card top right, the capsule top centre, the alert centred.
+    static func frame(on screen: NSScreen, look: BannerLook, size: NSSize) -> NSRect {
+        let area = screen.visibleFrame
+        let (w, h) = (size.width, size.height)
+        return switch look {
+        case .card: NSRect(x: area.maxX - w - 16, y: area.maxY - h - 12, width: w, height: h)
+        case .capsule: NSRect(x: area.midX - w / 2, y: area.maxY - h - 12, width: w, height: h)
+        case .alert, .bold: NSRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
+        }
+    }
+
     static func frame(on screen: NSScreen, size: BannerSize, position: BannerPosition) -> NSRect {
         let area = screen.visibleFrame
         let (w, h): (CGFloat, CGFloat) = switch size {
@@ -86,31 +109,95 @@ final class WarningBanner {
 }
 
 struct BannerView: View {
+    var look: BannerLook = .bold
     let title: String
     let reasons: String
     let apps: String
+    let lit: Set<Sensor>
     let big: Bool
     let flash: Bool
     let color: Color
+    let close: () -> Void
     let dismiss: () -> Void
 
     var body: some View {
+        switch look {
+        case .card: card
+        case .capsule: capsule
+        case .alert: alert
+        case .bold: bold
+        }
+    }
+
+    /// A solid slab of the level's colour, sized by the Size setting.
+    private var bold: some View {
         HStack(alignment: .center, spacing: 16) {
             // Peep Show's own face, not a warning sign: harmless if a share ever shows it.
-            AppIconView(size: big ? 84 : 54)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: big ? 30 : 18, weight: .heavy))
-                if !reasons.isEmpty { Text(reasons).font(.system(size: big ? 17 : 13, weight: .semibold)) }
-                if !apps.isEmpty { Text(apps).font(.system(size: big ? 15 : 12)).opacity(0.9) }
+            AppIconView(size: big ? 84 : 44)
+            VStack(alignment: .leading, spacing: big ? 4 : 2) {
+                Text(title).font(.system(size: big ? 30 : 18, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                HStack(spacing: big ? 8 : 5) {
+                    ForEach(BannerIcons.order, id: \.self) { sensor in
+                        SensorChip(sensor: sensor, on: lit.contains(sensor), big: big, color: color)
+                    }
+                }
+                if !reasons.isEmpty { Text(reasons).font(.system(size: big ? 17 : 12, weight: .semibold)).lineLimit(2) }
+                if !apps.isEmpty { Text(apps).font(.system(size: big ? 15 : 11)).opacity(0.9).lineLimit(1) }
             }
             Spacer(minLength: 8)
-            Button("Dismiss", action: dismiss).controlSize(big ? .large : .regular)
+            // Side by side on the big banners, stacked on the medium one so the words keep their room.
+            let buttons = big ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 6))
+            buttons {
+                // Never says "private": the banner gives nothing away if it's ever seen.
+                Button("Close Windows", action: close).buttonStyle(BannerButtonStyle(big: big, prominent: true, color: color))
+                Button("Dismiss", action: dismiss).buttonStyle(BannerButtonStyle(big: big, prominent: false, color: color))
+            }
+            .fixedSize()
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 18).fill(color))
         .flashing(flash)
+    }
+}
+
+/// One trigger's icon. Live: a white disc with the icon in the banner's colour. Off: a faint
+/// icon with no disc, so the two can't be confused at a glance.
+private struct SensorChip: View {
+    let sensor: Sensor
+    let on: Bool
+    let big: Bool
+    let color: Color
+
+    var body: some View {
+        let d: CGFloat = big ? 34 : 22
+        Image(systemName: sensor.symbol)
+            .font(.system(size: big ? 16 : 11, weight: .bold))
+            .foregroundStyle(on ? color : .white.opacity(0.35))
+            .frame(width: d, height: d)
+            .background(Circle().fill(on ? Color.white : .clear))
+            .overlay(Circle().strokeBorder(.white.opacity(on ? 0 : 0.25), lineWidth: 1))
+    }
+}
+
+/// White on the banner's colour for the main button, a light tint for the other. The system
+/// styles barely show up on a coloured banner.
+private struct BannerButtonStyle: ButtonStyle {
+    let big: Bool
+    let prominent: Bool
+    let color: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: big ? 15 : 12, weight: prominent ? .bold : .semibold))
+            .foregroundStyle(prominent ? color : .white)
+            .padding(.horizontal, big ? 16 : 10)
+            .padding(.vertical, big ? 9 : 5)
+            .frame(maxWidth: big ? nil : .infinity)
+            .background(Capsule().fill(prominent ? Color.white : Color.white.opacity(0.25)))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Capsule())
     }
 }
 

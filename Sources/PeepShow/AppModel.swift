@@ -48,6 +48,7 @@ final class AppModel: ObservableObject {
         self.store = store
         self.settings = store.settings
         banner.onDismiss = { [weak self] in self?.dismiss() }
+        banner.onClose = { [weak self] in self?.closeFromBanner() }
     }
 
     func start() {
@@ -104,6 +105,15 @@ final class AppModel: ObservableObject {
     /// Closes every private window now (the panic hotkey).
     func closeAllPrivateWindows() {
         scanner?.closeAll()
+    }
+
+    /// The banner's Close Windows button: closes them, then dismisses the banner, which could
+    /// otherwise cover a browser's "close these tabs?" prompt. A window that stays open after that
+    /// doesn't bring it back; a new one does.
+    private func closeFromBanner() {
+        guard !testShowing else { return }
+        closeAllPrivateWindows()
+        dismiss()
     }
 
     private func updateHotKey() {
@@ -212,7 +222,7 @@ final class AppModel: ObservableObject {
     private func show(_ content: BannerContent, level: Level, windowDisplay: UInt32?) {
         let placement = placement(windowDisplay: windowDisplay)
         guard case .display = placement else { return banner.hide() }
-        banner.show(content, placement: placement, style: settings.style(for: level))
+        banner.show(content, placement: placement, style: settings.style(for: level), look: settings.look(for: level))
     }
 
     private func placement(windowDisplay: UInt32?) -> BannerPlacement {
