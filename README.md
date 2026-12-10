@@ -28,7 +28,7 @@ Everything is event-driven, so there's no polling loop eating your battery. Two 
 - **Two warning levels.** *Full alarm* and *Gentle* each get their own colour, size, position, text, flash and sound. Each trigger picks the level it uses.
 - **Safe wording.** The default text is "Heads up: you're live", so it says nothing awkward even if it somehow got seen.
 - **Optional actions.** When a warning fires, Peep Show can close the private window or kill the browser outright. It can also wait and do this only if you ignore the warning for a set number of seconds.
-- **Panic shortcut.** ⌃⌥⌘P closes every private window from any app.
+- **Panic shortcut.** ⌃⌥⌘P closes every private window from any app. Change it in Settings > General.
 - **Sound only where it's safe.** It plays a sound only through headphones (never speakers a call's mic could pick up), and never while a share might be carrying your computer's sound. Otherwise it buzzes the trackpad.
 - **A neutral menu bar icon.** While you're sharing, the menu bar eyes always look idle, and the menu never says "private".
 - **Pause** for 15 minutes, an hour or until tomorrow. Starts at login.

@@ -94,8 +94,9 @@ public struct Settings: Codable, Equatable, Sendable {
     /// The look of each warning level.
     public var styles: [Level: WarningStyle]
     public var startAtLogin: Bool
-    /// ⌃⌥⌘P closes every private window.
+    /// `panicShortcut` closes every private window.
     public var panicHotkey: Bool
+    public var panicShortcut: Shortcut
     public var pausedUntil: Date?
 
     public static let defaults = Settings(
@@ -112,6 +113,7 @@ public struct Settings: Codable, Equatable, Sendable {
         styles: [.gentle: .gentle, .full: .full],
         startAtLogin: true,
         panicHotkey: true,
+        panicShortcut: .panicDefault,
         pausedUntil: nil)
 }
 
@@ -132,6 +134,7 @@ extension Settings {
                   styles: c.decode(.styles, or: d.styles),
                   startAtLogin: c.decode(.startAtLogin, or: d.startAtLogin),
                   panicHotkey: c.decode(.panicHotkey, or: d.panicHotkey),
+                  panicShortcut: c.decode(.panicShortcut, or: d.panicShortcut),
                   pausedUntil: c.decode(.pausedUntil, or: nil))
     }
 

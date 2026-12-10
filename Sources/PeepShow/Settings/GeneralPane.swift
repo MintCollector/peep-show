@@ -24,9 +24,12 @@ struct GeneralPane: View {
             }
 
             Card {
-                SwitchRow(title: "Panic shortcut: ⌃⌥⌘P",
-                          detail: "Closes every private window at once, from any app.",
-                          isOn: model.binding(\.panicHotkey))
+                SettingRow(title: "Panic shortcut",
+                           detail: model.hotKeyProblem ?? "Closes every private window at once, from any app.",
+                           detailTint: model.hotKeyProblem == nil ? .secondary : Theme.Tint.attention) {
+                    ShortcutRecorder(model: model).disabled(!model.settings.panicHotkey)
+                    SettingSwitch(title: "Panic shortcut", isOn: model.binding(\.panicHotkey))
+                }
             }
 
             VStack(alignment: .leading, spacing: Theme.Space.s) {

@@ -18,6 +18,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var settings: Settings
     @Published private(set) var accessibilityGranted = AccessibilityPermission.isGranted
     @Published private(set) var loginItemProblem: String?
+    @Published private(set) var hotKeyProblem: String?
+    /// While Settings records a new shortcut, the old one is off so the recorder sees the keys.
+    var recordingShortcut = false {
+        didSet { updateHotKey() }
+    }
 
     let store: SettingsStore
     private var engine = WarningEngine()
@@ -102,11 +107,14 @@ final class AppModel: ObservableObject {
     }
 
     private func updateHotKey() {
-        if settings.panicHotkey {
-            hotKey.register { [weak self] in self?.closeAllPrivateWindows() }
-        } else {
+        guard settings.panicHotkey, !recordingShortcut else {
             hotKey.unregister()
+            if !recordingShortcut { hotKeyProblem = nil }
+            return
         }
+        let shortcut = settings.panicShortcut
+        let ok = hotKey.register(shortcut) { [weak self] in self?.closeAllPrivateWindows() }
+        hotKeyProblem = ok ? nil : "\(shortcut.display) is taken by another app. Pick another."
     }
 
     /// Sets the login item up once. After that the setting follows System Settings, so removing
@@ -131,7 +139,7 @@ final class AppModel: ObservableObject {
         store.settings = s
         settings = s
         scanner?.settings = s
-        if s.panicHotkey != old.panicHotkey { updateHotKey() }
+        if s.panicHotkey != old.panicHotkey || s.panicShortcut != old.panicShortcut { updateHotKey() }
         refresh()
     }
 
