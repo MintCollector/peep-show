@@ -82,3 +82,7 @@ Sources/
 ## Privacy
 
 Peep Show keeps no history. It doesn't log window titles, URLs or app names to disk, and makes no network connections. Its debug log line records counts only.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
