@@ -107,13 +107,20 @@ public final class PrivateWindowScanner: @unchecked Sendable {
             let title = attributes[0] as? String
             let identifier = attributes[1] as? String
             guard PrivateWindowMatcher.isPrivate(title: title, identifier: identifier, bundleID: app.bundleIdentifier,
-                                                 markers: settings.markers) else { continue }
+                                                 markers: settings.markers)
+                || hasToolbarBadge(w, bundleID: app.bundleIdentifier) else { continue }
             windows.append((PrivateWindow(bundleID: app.bundleIdentifier ?? "pid-\(pid)",
                                           appName: app.localizedName ?? "App",
                                           windowKey: identifier ?? "\(pid)-\(CFHash(w))",
                                           displayID: display(of: w)), w))
         }
         found[pid] = windows
+    }
+
+    /// Only for the few browsers in `toolbarBadges`: walking the tree costs a few dozen AX calls.
+    private func hasToolbarBadge(_ window: AXUIElement, bundleID: String?) -> Bool {
+        guard let bundleID, let badge = PrivateWindowMatcher.toolbarBadges[bundleID] else { return false }
+        return PrivateWindowMatcher.hasToolbarBadge(AXNode(element: window), badge: badge)
     }
 
     private func publish() {
@@ -225,5 +232,24 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         let centre = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
         guard CGGetDisplaysWithPoint(centre, 1, &id, &count) == .success, count > 0 else { return nil }
         return id
+    }
+}
+
+/// An Accessibility element read lazily for `PrivateWindowMatcher.hasToolbarBadge`.
+private struct AXNode: ChromeNode {
+    let element: AXUIElement
+
+    var role: String? { string(kAXRoleAttribute) }
+    var title: String? { string(kAXTitleAttribute) }
+    var children: [AXNode] {
+        var value: AnyObject?
+        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success,
+              let list = value as? [AXUIElement] else { return [] }
+        return list.map(AXNode.init)
+    }
+
+    private func string(_ attribute: String) -> String? {
+        var value: AnyObject?
+        return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value as? String : nil
     }
 }
