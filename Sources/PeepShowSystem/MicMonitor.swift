@@ -4,13 +4,12 @@ import PeepShowCore
 
 /// Reports which apps are recording from any input device, event-driven.
 public final class MicMonitor: @unchecked Sendable {
-    private let onChange: @Sendable ([LiveSensor]) -> Void
+    private var changes: Changes<[LiveSensor]>
     private let queue = DispatchQueue(label: "peepshow.mic")
     private var watched: Set<AudioObjectID> = []
-    private var current: [LiveSensor]?
 
     public init(onChange: @escaping @Sendable ([LiveSensor]) -> Void) {
-        self.onChange = onChange
+        changes = Changes(onChange)
     }
 
     public func start() {
@@ -26,6 +25,8 @@ public final class MicMonitor: @unchecked Sendable {
         let inputs = CA.ids(CA.system, kAudioHardwarePropertyDevices)
             .filter { !CA.ids($0, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput).isEmpty }
         let processes = CA.ids(CA.system, kAudioHardwarePropertyProcessObjectList)
+        // Only a trigger, never the answer: a recording starting reliably fires this, while the
+        // per-process listener below may not (tested: without it, ffmpeg recording went unseen).
         for d in inputs where watched.insert(d).inserted {
             CA.listen(d, kAudioDevicePropertyDeviceIsRunningSomewhere, queue: queue) { [weak self] in self?.refresh() }
         }
@@ -43,9 +44,6 @@ public final class MicMonitor: @unchecked Sendable {
             return LiveSensor(sensor: .mic, app: pid.flatMap(processName))
         }
 
-        if live != current {
-            current = live
-            onChange(live)
-        }
+        changes.send(live)
     }
 }

@@ -30,6 +30,9 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     public init(settings: Settings, onChange: @escaping @Sendable ([PrivateWindow]) -> Void) {
         self.settings = settings
         self.onChange = onChange
+        // For every element this process asks about: a hung app would otherwise block the main
+        // thread for ~6 s per call.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
     }
 
     public func start() {
@@ -96,14 +99,13 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     private func scan(_ app: NSRunningApplication) {
         let pid = app.processIdentifier
         let appElement = AXUIElementCreateApplication(pid)
-        // A hung app would otherwise block the main thread for ~6 s per call.
-        AXUIElementSetMessagingTimeout(appElement, 0.25)
         observe(pid: pid, app: appElement)
         var windows: [(PrivateWindow, AXUIElement)] = []
         for w in copy(appElement, kAXWindowsAttribute) as? [AXUIElement] ?? [] {
             watchDestroyed(w, pid: pid)
-            let title = copy(w, kAXTitleAttribute) as? String
-            let identifier = copy(w, kAXIdentifierAttribute) as? String
+            let attributes = copy(w, [kAXTitleAttribute, kAXIdentifierAttribute])
+            let title = attributes[0] as? String
+            let identifier = attributes[1] as? String
             guard PrivateWindowMatcher.isPrivate(title: title, identifier: identifier, bundleID: app.bundleIdentifier,
                                                  markers: settings.markers) else { continue }
             windows.append((PrivateWindow(bundleID: app.bundleIdentifier ?? "pid-\(pid)",
@@ -202,10 +204,20 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
     }
 
+    /// Several attributes in one round trip. A missing one comes back as an AX error value, which
+    /// no cast below accepts; a failed call gives nils.
+    private func copy(_ element: AXUIElement, _ attributes: [String]) -> [AnyObject?] {
+        var values: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, attributes as CFArray, [], &values) == .success,
+              let list = values as [AnyObject]?, list.count == attributes.count else { return attributes.map { _ in nil } }
+        return list
+    }
+
     private func display(of window: AXUIElement) -> UInt32? {
         var origin = CGPoint.zero, size = CGSize.zero
-        guard let p = copy(window, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(),
-              let s = copy(window, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(),
+        let frame = copy(window, [kAXPositionAttribute, kAXSizeAttribute])
+        guard let p = frame[0], CFGetTypeID(p) == AXValueGetTypeID(),
+              let s = frame[1], CFGetTypeID(s) == AXValueGetTypeID(),
               AXValueGetValue(p as! AXValue, .cgPoint, &origin),
               AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
         var id: CGDirectDisplayID = 0

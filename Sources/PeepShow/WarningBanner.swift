@@ -93,7 +93,6 @@ struct BannerView: View {
     let flash: Bool
     let color: Color
     let dismiss: () -> Void
-    @State private var dim = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
@@ -111,12 +110,30 @@ struct BannerView: View {
         .padding(.horizontal, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 18).fill(color))
-        .opacity(dim ? 0.55 : 1)
-        .onAppear {
-            guard flash else { return }
-            withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
-        }
+        .flashing(flash)
     }
+}
+
+/// The banner's pulse, also used by its preview in Settings.
+private struct Flashing: ViewModifier {
+    let on: Bool
+    @State private var dim = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(on && dim ? 0.55 : 1)
+            .onAppear(perform: start)
+            .onChange(of: on) { start() }
+    }
+
+    private func start() {
+        guard on, !dim else { return }
+        withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
+    }
+}
+
+extension View {
+    func flashing(_ on: Bool) -> some View { modifier(Flashing(on: on)) }
 }
 
 extension BannerColor {

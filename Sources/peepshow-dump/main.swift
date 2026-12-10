@@ -46,11 +46,6 @@ let screen = ScreenShareMonitor { s in dump.update { $0.inputs.screen = s } }
 let vnc = VNCMonitor { on in dump.update { $0.inputs.vnc = on } }
 screen.start()
 vnc.start()
-if let pid = ProcessInfo.processInfo.environment["PEEPSHOW_PRINT_LOG_PID"], pid == "1" {
-    DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
-        print("log-pid=\(screen.controlCenterStream?.pid ?? 0)")
-    }
-}
 print("accessibility=\(AccessibilityPermission.isGranted)")
 let scanner = PrivateWindowScanner(settings: dump.settings) { w in dump.update { $0.inputs.privateWindows = w } }
 scanner.start()

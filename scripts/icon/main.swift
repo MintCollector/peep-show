@@ -1,5 +1,6 @@
 // Builds Resources/AppIcon.icns from IconArt (Sources/PeepShow/Art/IconArt.swift), or with
-// `--concepts DIR` renders every concept and the menu bar eyes to a contact sheet. Run: make icon
+// `--concepts DIR` renders every concept (Concepts.swift) and the menu bar eyes to a contact sheet.
+// Run: make icon
 import AppKit
 
 func png(_ px: Int, _ draw: (CGFloat) -> Void) -> Data {
@@ -26,14 +27,13 @@ if args.count > 2, args[1] == "--concepts" {
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     NSColor(white: 0.93, alpha: 1).setFill()
     NSRect(x: 0, y: 0, width: w, height: h).fill()
-    let labels = ["A. Curtain peek", "B. Side-eye", "C. Keyhole"]
-    for (i, c) in IconArt.Concept.allCases.enumerated() {
+    for (i, c) in IconArt.concepts.enumerated() {
         let x = CGFloat(40 + i * 510)
         NSGraphicsContext.saveGraphicsState()
         let t = NSAffineTransform()
         t.translateX(by: x, yBy: 300)
         t.concat()
-        IconArt.drawAppIcon(c, side: 460)
+        IconArt.drawAppIcon(side: 460, face: c.face)
         NSGraphicsContext.restoreGraphicsState()
         // Small sizes too, as in the Dock and Finder lists.
         for (j, sz) in [64, 32, 16].enumerated() {
@@ -41,10 +41,10 @@ if args.count > 2, args[1] == "--concepts" {
             let t2 = NSAffineTransform()
             t2.translateX(by: x + 470 - CGFloat(sz), yBy: CGFloat(250 - j * 80) - 10)
             t2.concat()
-            IconArt.drawAppIcon(c, side: CGFloat(sz))
+            IconArt.drawAppIcon(side: CGFloat(sz), face: c.face)
             NSGraphicsContext.restoreGraphicsState()
         }
-        (labels[i] as NSString).draw(at: NSPoint(x: x + 20, y: 250),
+        (c.name as NSString).draw(at: NSPoint(x: x + 20, y: 250),
                                      withAttributes: [.font: NSFont.systemFont(ofSize: 34, weight: .semibold)])
     }
     // Menu bar eyes, 4x, on a light and a dark bar.
@@ -81,8 +81,8 @@ let iconset = URL(fileURLWithPath: out).deletingLastPathComponent().appendingPat
 try? FileManager.default.removeItem(at: iconset)
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 for base in [16, 32, 128, 256, 512] {
-    try png(base) { IconArt.drawAppIcon(IconArt.current, side: $0) }.write(to: iconset.appendingPathComponent("icon_\(base)x\(base).png"))
-    try png(base * 2) { IconArt.drawAppIcon(IconArt.current, side: $0) }.write(to: iconset.appendingPathComponent("icon_\(base)x\(base)@2x.png"))
+    try png(base) { IconArt.drawAppIcon(side: $0) }.write(to: iconset.appendingPathComponent("icon_\(base)x\(base).png"))
+    try png(base * 2) { IconArt.drawAppIcon(side: $0) }.write(to: iconset.appendingPathComponent("icon_\(base)x\(base)@2x.png"))
 }
 let p = Process()
 p.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")

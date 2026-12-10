@@ -4,13 +4,12 @@ import PeepShowCore
 
 /// Where sound goes right now: headphones (only the person hears it) or speakers.
 public final class AudioRouteMonitor: @unchecked Sendable {
-    private let onChange: @Sendable (AudioRoute) -> Void
+    private var changes: Changes<AudioRoute>
     private let queue = DispatchQueue(label: "peepshow.route")
     private var watched: Set<AudioObjectID> = []
-    private var current: AudioRoute = .unknown
 
     public init(onChange: @escaping @Sendable (AudioRoute) -> Void) {
-        self.onChange = onChange
+        changes = Changes(onChange)
     }
 
     public func start() {
@@ -27,11 +26,7 @@ public final class AudioRouteMonitor: @unchecked Sendable {
                 self?.refresh()
             }
         }
-        let route = Self.route(of: device)
-        if route != current {
-            current = route
-            onChange(route)
-        }
+        changes.send(Self.route(of: device))
     }
 
     static func route(of device: AudioObjectID) -> AudioRoute {

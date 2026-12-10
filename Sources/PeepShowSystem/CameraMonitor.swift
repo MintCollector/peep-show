@@ -3,13 +3,12 @@ import Foundation
 
 /// Reports whether any camera is in use, event-driven. macOS doesn't say which app.
 public final class CameraMonitor: @unchecked Sendable {
-    private let onChange: @Sendable (Bool) -> Void
+    private var changes: Changes<Bool>
     private let queue = DispatchQueue(label: "peepshow.camera")
     private var watched: Set<CMIOObjectID> = []
-    private var current: Bool?
 
     public init(onChange: @escaping @Sendable (Bool) -> Void) {
-        self.onChange = onChange
+        changes = Changes(onChange)
     }
 
     public func start() {
@@ -28,11 +27,7 @@ public final class CameraMonitor: @unchecked Sendable {
             var a = Self.addr(kCMIODevicePropertyDeviceIsRunningSomewhere)
             CMIOObjectAddPropertyListenerBlock(d, &a, queue) { [weak self] _, _ in self?.refresh() }
         }
-        let on = devices.contains { Self.isRunning($0) }
-        if on != current {
-            current = on
-            onChange(on)
-        }
+        changes.send(devices.contains { Self.isRunning($0) })
     }
 
     static func addr(_ sel: Int) -> CMIOObjectPropertyAddress {

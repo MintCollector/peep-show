@@ -11,7 +11,7 @@ public final class ScreenShareMonitor: @unchecked Sendable {
     public static let replaydPredicate = "process == \"replayd\" AND (eventMessage CONTAINS \"SLContentFilter initWithDisplay\" " +
         "OR eventMessage CONTAINS \"audioEnabled=\")"
 
-    private let onChange: @Sendable (ScreenShareState) -> Void
+    private var changes: Changes<ScreenShareState>
     private let queue = DispatchQueue(label: "peepshow.screen")
     private var reducer = ScreenShareReducer()
     private var state: ScreenShareState { reducer.state }
@@ -22,13 +22,10 @@ public final class ScreenShareMonitor: @unchecked Sendable {
     private var mismatchSince: Date?
     private var streams: [LogStream] = []
     private var timer: DispatchSourceTimer?
-    private var lastPublished: ScreenShareState?
 
     public init(onChange: @escaping @Sendable (ScreenShareState) -> Void) {
-        self.onChange = onChange
+        changes = Changes(onChange)
     }
-
-    public var controlCenterStream: LogStream? { streams.first }
 
     public func start() {
         Self.killOrphans()
@@ -42,11 +39,7 @@ public final class ScreenShareMonitor: @unchecked Sendable {
         cc.start()
         rp.start()
         seed(since: Self.seedStart())
-        let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 3, repeating: 3, leeway: .seconds(1))
-        t.setEventHandler { [weak self] in self?.checkIndicators() }
-        t.resume()
-        timer = t
+        timer = repeatingTimer(on: queue, every: 3, after: 3, leeway: .seconds(1)) { [weak self] in self?.checkIndicators() }
     }
 
     public func stop() {
@@ -161,10 +154,7 @@ public final class ScreenShareMonitor: @unchecked Sendable {
         let degraded = restarting || (mismatchSince.map { Date().timeIntervalSince($0) > 3 } ?? false)
         var next = state
         next.degraded = degraded
-        if next != lastPublished {
-            lastPublished = next
-            onChange(next)
-        }
+        changes.send(next)
     }
 
     /// WindowServer draws each privacy dot as a window named "StatusIndicator".

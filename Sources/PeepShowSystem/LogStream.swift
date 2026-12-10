@@ -33,9 +33,6 @@ public final class LogStream: @unchecked Sendable {
         }
     }
 
-    /// The pid of the running `log` process, for tests that kill it.
-    public var pid: Int32? { queue.sync { process?.processIdentifier } }
-
     private var restarting = false
     private var backoff = RestartBackoff()
     private var startedAt = Date()

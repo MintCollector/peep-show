@@ -149,7 +149,6 @@ struct WarningPane: View {
 /// A mini screen with the banner drawn as it will appear.
 private struct StylePreview: View {
     let style: WarningStyle
-    @State private var dim = false
 
     private var width: CGFloat {
         switch style.size {
@@ -179,13 +178,10 @@ private struct StylePreview: View {
                         Text(style.displayText).fontWeight(.heavy).lineLimit(1)
                     }.font(.system(size: style.size == .medium ? 10 : 13)).foregroundStyle(.white))
                     .frame(width: w, height: h)
-                    .opacity(style.flash && dim ? 0.55 : 1)
+                    .flashing(style.flash)
                     .offset(x: x, y: y)
             }
         }
         .frame(height: 150)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
-        }
     }
 }
