@@ -49,8 +49,8 @@ final class WarningBanner {
             ? Self.frame(on: screen, size: style.size, position: style.position)
             : Self.frame(on: screen, look: look, size: host.fittingSize)
         p.setFrame(frame, display: true)
-        // The shadow follows the look's shape, which changes with the look.
-        p.invalidateShadow()
+        // The shadow follows the look's shape. Recompute it once SwiftUI has drawn the new look.
+        DispatchQueue.main.async { [weak p] in p?.invalidateShadow() }
         p.orderFrontRegardless()
         panel = p
         shown = (content, placement, style, look)

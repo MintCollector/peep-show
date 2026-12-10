@@ -9,13 +9,29 @@ import SwiftUI
 /// window instead, since an offscreen render has nothing behind it.
 struct Glass: NSViewRepresentable {
     @MainActor static var withinWindow = false
+    /// Corner radius. Behind-window blur ignores SwiftUI's clip, so the mask rounds it.
+    let radius: CGFloat
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let v = NSVisualEffectView()
         v.material = .popover
         v.blendingMode = Self.withinWindow ? .withinWindow : .behindWindow
         v.state = .active
+        v.maskImage = Self.mask(radius: radius)
         return v
+    }
+
+    /// A stretchable rounded rectangle: the corners stay round at any size.
+    static func mask(radius: CGFloat) -> NSImage {
+        let side = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 
     func updateNSView(_ v: NSVisualEffectView, context: Context) {}
@@ -102,7 +118,7 @@ extension BannerView {
         }
         .padding(14)
         .frame(width: 400)
-        .background(Glass())
+        .background(Glass(radius: 18))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
     }
@@ -130,7 +146,8 @@ extension BannerView {
     var alert: some View {
         VStack(spacing: 10) {
             AppIconView(size: 56)
-            Text(title).font(.system(size: 15, weight: .bold)).multilineTextAlignment(.center)
+            // Capped so a long custom headline can't push the buttons off screen.
+            Text(title).font(.system(size: 15, weight: .bold)).multilineTextAlignment(.center).lineLimit(3)
             TriggerIcons(lit: lit, size: 16, on: color, off: Color.secondary.opacity(0.45), flash: flash)
                 .padding(.vertical, 2)
             if !reasons.isEmpty || !apps.isEmpty {
@@ -148,7 +165,7 @@ extension BannerView {
         }
         .padding(18)
         .frame(width: 290)
-        .background(Glass())
+        .background(Glass(radius: 20))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
     }
