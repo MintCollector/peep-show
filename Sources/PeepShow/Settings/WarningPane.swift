@@ -19,6 +19,11 @@ struct WarningPane: View {
                 set: { v in model.update { $0.styles[editing] = v } })
     }
 
+    private var look: Binding<BannerLook> {
+        Binding(get: { model.settings.look(for: editing) },
+                set: { v in model.update { $0.styles[editing] = { var st = $0.style(for: editing); st.look = v; return st }($0) } })
+    }
+
     private static let sounds: [String] = {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: "/System/Library/Sounds")) ?? []
         return names.map { ($0 as NSString).deletingPathExtension }.sorted()
@@ -44,9 +49,19 @@ struct WarningPane: View {
             .labelsHidden()
             .frame(maxWidth: 300)
 
-            StylePreview(style: style.wrappedValue)
+            StylePreview(style: style.wrappedValue, look: look.wrappedValue)
 
             Card {
+                LabeledRow(title: "Look") {
+                    Picker("Look", selection: look) {
+                        Text("Card").tag(BannerLook.card)
+                        Text("Capsule").tag(BannerLook.capsule)
+                        Text("Alert").tag(BannerLook.alert)
+                        Text("Bold").tag(BannerLook.bold)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 300)
+                }
+                Divider()
                 LabeledRow(title: "Text") {
                     TextField(WarningStyle.defaultText, text: style.text)
                         .textFieldStyle(.roundedBorder).frame(maxWidth: 300)
@@ -61,6 +76,7 @@ struct WarningPane: View {
                         .buttonStyle(.plain).help(c.title).padding(.horizontal, 4)
                     }
                 }
+                if look.wrappedValue.usesSizeAndPosition {
                 Divider()
                 LabeledRow(title: "Size") {
                     Picker("Size", selection: style.size) {
@@ -79,8 +95,11 @@ struct WarningPane: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 300)
                 }
+                }
                 Divider()
-                SwitchRow(title: "Flash", detail: "The banner pulses so it’s hard to miss.", isOn: style.flash)
+                SwitchRow(title: "Flash",
+                          detail: look.wrappedValue == .bold ? "The banner pulses so it’s hard to miss." : "The live dot and icons pulse so they’re hard to miss.",
+                          isOn: style.flash)
                 Divider()
                 SwitchRow(title: "Sound or buzz", detail: "Alert when this level appears, using the settings below.", isOn: style.alert)
                 Divider()
@@ -149,6 +168,7 @@ struct WarningPane: View {
 /// A mini screen with the banner drawn as it will appear.
 private struct StylePreview: View {
     let style: WarningStyle
+    let look: BannerLook
 
     private var width: CGFloat {
         switch style.size {
@@ -159,6 +179,58 @@ private struct StylePreview: View {
     }
 
     var body: some View {
+        if look == .bold { bold } else { apple }
+    }
+
+    /// A small sketch of an Apple-style look, where it sits on screen.
+    private var apple: some View {
+        let accent = style.color.swiftUI
+        return ZStack(alignment: look == .card ? .topTrailing : look == .capsule ? .top : .center) {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(LinearGradient(colors: [Color.indigo.opacity(0.35), Color.purple.opacity(0.25)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            Group {
+                switch look {
+                case .capsule:
+                    HStack(spacing: 6) {
+                        Circle().fill(accent).frame(width: 6, height: 6)
+                        Text(style.displayText).fontWeight(.semibold).foregroundStyle(.white).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Capsule().fill(accent).frame(width: 38, height: 12)
+                    }
+                    .padding(.horizontal, 10).frame(width: 260, height: 24)
+                    .background(Capsule().fill(.black.opacity(0.88)))
+                case .alert:
+                    VStack(spacing: 5) {
+                        Image(nsImage: IconArt.appIconImage(size: 22))
+                        Text(style.displayText).fontWeight(.bold).lineLimit(1)
+                        RoundedRectangle(cornerRadius: 3).fill(accent).frame(height: 12)
+                    }
+                    .padding(10).frame(width: 140)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.regularMaterial))
+                default:
+                    HStack(spacing: 6) {
+                        Image(nsImage: IconArt.appIconImage(size: 20))
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 4) {
+                                Circle().fill(accent).frame(width: 5, height: 5)
+                                Text(style.displayText).fontWeight(.semibold).lineLimit(1)
+                            }
+                            HStack { Spacer(); RoundedRectangle(cornerRadius: 3).fill(accent).frame(width: 40, height: 10) }
+                        }
+                    }
+                    .padding(8).frame(width: 200)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.regularMaterial))
+                }
+            }
+            .font(.system(size: 10))
+            .flashing(style.flash)
+            .padding(10)
+        }
+        .frame(height: 150)
+    }
+
+    private var bold: some View {
         GeometryReader { g in
             let w = g.size.width * width
             let h: CGFloat = style.size == .medium ? 26 : 38
