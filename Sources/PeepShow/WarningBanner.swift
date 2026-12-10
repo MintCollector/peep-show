@@ -107,12 +107,11 @@ struct BannerView: View {
             AppIconView(size: big ? 84 : 44)
             VStack(alignment: .leading, spacing: big ? 4 : 2) {
                 Text(title).font(.system(size: big ? 30 : 18, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                HStack(spacing: big ? 12 : 8) {
+                HStack(spacing: big ? 8 : 5) {
                     ForEach(BannerIcons.order, id: \.self) { sensor in
-                        Image(systemName: sensor.symbol).opacity(lit.contains(sensor) ? 1 : 0.3)
+                        SensorChip(sensor: sensor, on: lit.contains(sensor), big: big, color: color)
                     }
                 }
-                .font(.system(size: big ? 20 : 13, weight: .semibold))
                 if !reasons.isEmpty { Text(reasons).font(.system(size: big ? 17 : 12, weight: .semibold)).lineLimit(2) }
                 if !apps.isEmpty { Text(apps).font(.system(size: big ? 15 : 11)).opacity(0.9).lineLimit(1) }
             }
@@ -131,6 +130,25 @@ struct BannerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 18).fill(color))
         .flashing(flash)
+    }
+}
+
+/// One trigger's icon. Live: a white disc with the icon in the banner's colour. Off: a faint
+/// icon with no disc, so the two can't be confused at a glance.
+private struct SensorChip: View {
+    let sensor: Sensor
+    let on: Bool
+    let big: Bool
+    let color: Color
+
+    var body: some View {
+        let d: CGFloat = big ? 34 : 22
+        Image(systemName: sensor.symbol)
+            .font(.system(size: big ? 16 : 11, weight: .bold))
+            .foregroundStyle(on ? color : .white.opacity(0.35))
+            .frame(width: d, height: d)
+            .background(Circle().fill(on ? Color.white : .clear))
+            .overlay(Circle().strokeBorder(.white.opacity(on ? 0 : 0.25), lineWidth: 1))
     }
 }
 
