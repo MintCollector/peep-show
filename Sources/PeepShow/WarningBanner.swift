@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 final class WarningBanner {
     private var panel: NSPanel?
+    private var raiseTimer: Timer?
     var onDismiss: () -> Void = {}
 
     func show(_ d: Decision, placement: BannerPlacement, style: WarningStyle) {
@@ -20,16 +21,25 @@ final class WarningBanner {
         p.setFrame(frame, display: true)
         p.orderFrontRegardless()
         panel = p
+        // Something else at the same level can still cover it: re-raise every second.
+        if raiseTimer == nil {
+            raiseTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak p] _ in
+                MainActor.assumeIsolated { p?.orderFrontRegardless() }
+            }
+        }
     }
 
     func hide() {
+        raiseTimer?.invalidate()
+        raiseTimer = nil
         panel?.orderOut(nil)
     }
 
     static func makePanel() -> NSPanel {
         let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.sharingType = .none
-        p.level = .screenSaver
+        // The top level macOS allows apps (above menus, notifications and call toolbars).
+        p.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = true

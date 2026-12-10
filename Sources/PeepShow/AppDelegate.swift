@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import PeepShowCore
 import PeepShowSystem
 
 @main
@@ -32,6 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.menu.updateIcon() }
             .store(in: &bag)
         model.start()
+        // `make test-warning` (or any script) can show the test banner: handy for capture checks.
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.jedwards.peepshow.test"),
+                                                            object: nil, queue: .main) { [weak self] n in
+            let level: Level = (n.object as? String) == "gentle" ? .gentle : .full
+            MainActor.assumeIsolated { self?.model.testWarning(level: level) }
+        }
         // `pkill` (make install) sends SIGTERM: quit properly so the log streams stop too.
         signal(SIGTERM, SIG_IGN)
         let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)

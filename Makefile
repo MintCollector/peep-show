@@ -14,7 +14,7 @@ INSTALL_DIR ?= $(HOME)/Applications
 APP         := build/Peep Show.app
 BIN         := .build/release
 
-.PHONY: help test build app cert sign install dump clean probe watch snapshots
+.PHONY: help test build app cert sign install dump clean probe watch snapshots test-warning
 
 help:
 	@sed -n '1,10p' Makefile | sed 's/^# \{0,1\}//'
@@ -70,3 +70,7 @@ snapshots:
 	swift build --product $(APP_NAME)
 	rm -rf build/snapshots
 	PEEPSHOW_SNAPSHOT_DIR=$(CURDIR)/build/snapshots .build/debug/$(APP_NAME)
+
+# Show the installed app's test banner for 5 s (LEVEL=gentle for the gentle one).
+test-warning:
+	swift -e 'import Foundation; DistributedNotificationCenter.default().postNotificationName(.init("com.jedwards.peepshow.test"), object: "$(or $(LEVEL),full)", userInfo: nil, deliverImmediately: true)'
