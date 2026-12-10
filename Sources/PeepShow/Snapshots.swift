@@ -37,14 +37,16 @@ enum Snapshots {
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             save(w.contentView, "welcome-\(mode)")
         }
-        for (name, style) in [("banner-full", WarningStyle.full), ("banner-gentle", WarningStyle.gentle)] {
-            let size = NSSize(width: 720, height: 170)
+        for (name, style, size) in [("banner-full", WarningStyle.full, NSSize(width: 720, height: 170)),
+                                    ("banner-gentle", WarningStyle.gentle, NSSize(width: 720, height: 170)),
+                                    ("banner-medium", WarningStyle.gentle, NSSize(width: 440, height: 110))] {
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
                                   backing: .buffered, defer: false)
             window.backgroundColor = .white
             window.contentView = NSHostingView(rootView: BannerView(
                 title: style.displayText, reasons: "Screen shared by zoom.us · Mic on: Microsoft Teams",
-                apps: "Safari, Arc", big: true, flash: false, color: style.color.swiftUI, dismiss: {}))
+                apps: "Safari, Arc", lit: [.screen, .mic], big: size.height > 110, flash: false, color: style.color.swiftUI,
+                close: {}, dismiss: {}))
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             save(window.contentView, name)
         }

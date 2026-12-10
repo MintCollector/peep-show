@@ -48,6 +48,7 @@ final class AppModel: ObservableObject {
         self.store = store
         self.settings = store.settings
         banner.onDismiss = { [weak self] in self?.dismiss() }
+        banner.onClose = { [weak self] in self?.closeFromBanner() }
     }
 
     func start() {
@@ -104,6 +105,13 @@ final class AppModel: ObservableObject {
     /// Closes every private window now (the panic hotkey).
     func closeAllPrivateWindows() {
         scanner?.closeAll()
+    }
+
+    /// The banner's Close Windows button. The test banner's closes nothing. The rescan that follows
+    /// hides the banner once no private window is left.
+    private func closeFromBanner() {
+        guard !testShowing else { return }
+        closeAllPrivateWindows()
     }
 
     private func updateHotKey() {
