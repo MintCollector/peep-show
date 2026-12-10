@@ -12,7 +12,7 @@ final class WarningBanner {
         guard case let .display(id) = placement,
               let screen = NSScreen.screens.first(where: { $0.displayID == id }) ?? NSScreen.main else { return }
         let frame = Self.frame(on: screen, size: style.size, position: style.position)
-        let view = BannerView(title: "Private window open", reasons: Describe.reasons(d), apps: Describe.windows(d),
+        let view = BannerView(title: style.displayText, reasons: Describe.reasons(d), apps: Describe.windows(d),
                               big: style.size != .medium, flash: style.flash, color: style.color.swiftUI,
                               dismiss: { [weak self] in self?.onDismiss() })
         let p = panel ?? Self.makePanel()

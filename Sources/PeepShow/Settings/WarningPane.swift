@@ -32,6 +32,13 @@ struct WarningPane: View {
 
             Card {
                 HStack {
+                    Text("Text").font(.headline)
+                    Spacer()
+                    TextField(WarningStyle.defaultText, text: style.text)
+                        .textFieldStyle(.roundedBorder).frame(maxWidth: 300)
+                }
+                Divider()
+                HStack {
                     Text("Colour").font(.headline)
                     Spacer()
                     ForEach(BannerColor.allCases, id: \.self) { c in
@@ -151,7 +158,7 @@ private struct StylePreview: View {
                     .fill(style.color.swiftUI)
                     .overlay(HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                        Text("Private window open").fontWeight(.heavy)
+                        Text(style.displayText).fontWeight(.heavy).lineLimit(1)
                     }.font(.system(size: style.size == .medium ? 10 : 13)).foregroundStyle(.white))
                     .frame(width: w, height: h)
                     .opacity(style.flash && dim ? 0.55 : 1)

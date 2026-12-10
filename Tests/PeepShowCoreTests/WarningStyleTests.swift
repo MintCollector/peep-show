@@ -41,3 +41,24 @@ import Testing
     store.settings = s
     #expect(store.settings.style(for: .full).position == .center)
 }
+
+// James: the banner's text is a setting too, per level.
+@Test func eachLevelHasItsOwnBannerText() {
+    var s = Settings.defaults
+    #expect(s.style(for: .full).text == "Private window open")
+    #expect(s.style(for: .gentle).text == "Private window open")
+    s.styles[.gentle]?.text = "Heads up: private tab"
+    #expect(s.style(for: .gentle).text == "Heads up: private tab" && s.style(for: .full).text == "Private window open")
+}
+
+@Test func blankTextShowsTheDefault() {
+    var style = WarningStyle.full
+    style.text = "   "
+    #expect(style.displayText == "Private window open")
+}
+
+@Test func stylesSavedBeforeTextExistedStillLoad() throws {
+    let old = #"{"color":"yellow","size":"medium","position":"center","flash":true,"alert":false}"#
+    let style = try JSONDecoder().decode(WarningStyle.self, from: Data(old.utf8))
+    #expect(style.color == .yellow && style.position == .center && style.text == "Private window open")
+}

@@ -17,13 +17,37 @@ public struct WarningStyle: Codable, Equatable, Sendable {
     public var flash: Bool
     /// Sound (headphones only) or trackpad buzz when this level appears.
     public var alert: Bool
+    /// The banner's headline.
+    public var text: String
 
-    public init(color: BannerColor, size: BannerSize, position: BannerPosition, flash: Bool, alert: Bool) {
+    public static let defaultText = "Private window open"
+
+    public init(color: BannerColor, size: BannerSize, position: BannerPosition, flash: Bool, alert: Bool,
+                text: String = WarningStyle.defaultText) {
         self.color = color
         self.size = size
         self.position = position
         self.flash = flash
         self.alert = alert
+        self.text = text
+    }
+
+    /// The text to show: the default when left blank.
+    public var displayText: String {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? Self.defaultText : t
+    }
+
+    enum CodingKeys: String, CodingKey { case color, size, position, flash, alert, text }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        color = try c.decode(BannerColor.self, forKey: .color)
+        size = try c.decode(BannerSize.self, forKey: .size)
+        position = try c.decode(BannerPosition.self, forKey: .position)
+        flash = try c.decode(Bool.self, forKey: .flash)
+        alert = try c.decode(Bool.self, forKey: .alert)
+        text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? Self.defaultText
     }
 
     public static let gentle = WarningStyle(color: .orange, size: .large, position: .top, flash: false, alert: false)
