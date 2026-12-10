@@ -74,3 +74,14 @@ private func place(_ s: Snapshot, leaky: [String] = [], displays: [UInt32] = [1,
     let s = snap([vncLive], [safariPrivate])
     #expect(place(s, leaky: ["vnc"]) == .menuOnly)
 }
+
+@Test func bannerIconOrder() {
+    #expect(BannerIcons.order == [.camera, .mic, .screen, .vnc])
+}
+
+@Test func bannerLightsOnlyReasons() {
+    let d = Decision(level: .full, reasons: [LiveSensor(sensor: .mic, app: "a"), LiveSensor(sensor: .mic, app: "b"),
+                                             LiveSensor(sensor: .screen, app: "zoom")], privateWindows: [])
+    #expect(BannerIcons.lit(d) == [.mic, .screen])
+    #expect(BannerIcons.lit(.quiet).isEmpty)
+}

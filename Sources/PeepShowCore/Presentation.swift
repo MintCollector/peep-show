@@ -70,3 +70,13 @@ public enum AudioRouteRules {
         }
     }
 }
+
+/// The banner's row of trigger icons.
+public enum BannerIcons {
+    /// Every trigger, in the order the banner draws them.
+    public static let order: [Sensor] = [.camera, .mic, .screen, .vnc]
+
+    /// The triggers drawn lit: the warning's reasons. A trigger turned off in Settings is never a
+    /// reason, so it stays dimmed even while live.
+    public static func lit(_ d: Decision) -> Set<Sensor> { Set(d.reasons.map(\.sensor)) }
+}
