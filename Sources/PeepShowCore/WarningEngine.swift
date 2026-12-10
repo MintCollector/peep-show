@@ -54,3 +54,21 @@ public struct WarningEngine {
         return level == .none ? .quiet : Decision(level: level, reasons: reasons, privateWindows: s.privateWindows)
     }
 }
+
+/// Which private windows to close or quit for a warning: only the level's chosen action, only
+/// windows not already acted on in the previous decision, and never for the test warning.
+public enum PrivateWindowActions {
+    public struct Plan: Equatable, Sendable {
+        public let action: PrivateWindowAction
+        public let windows: [PrivateWindow]
+    }
+
+    public static func plan(decision: Decision, previous: Decision, settings: Settings) -> Plan? {
+        guard decision.level > .none else { return nil }
+        let action = settings.style(for: decision.level).action
+        guard action != .none else { return nil }
+        let before = Set(previous.privateWindows.map(\.identity))
+        let windows = decision.privateWindows.filter { $0.bundleID != "test" && !before.contains($0.identity) }
+        return windows.isEmpty ? nil : Plan(action: action, windows: windows)
+    }
+}

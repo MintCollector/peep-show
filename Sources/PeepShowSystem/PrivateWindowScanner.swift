@@ -11,6 +11,8 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     private var observers: [pid_t: AXObserver] = [:]
     private var watchedWindows: Set<CFHashCode> = []
     private var current: [PrivateWindow]?
+    /// The last scan's private windows, by identity, for closing or quitting them.
+    private var found: [String: (element: AXUIElement, pid: pid_t)] = [:]
     private var pending = false
 
     public init(settings: @escaping @Sendable () -> Settings, onChange: @escaping @Sendable ([PrivateWindow]) -> Void) {
@@ -46,6 +48,7 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         for pid in observers.keys where !pids.contains(pid) { removeObserver(pid) }
 
         var found: [PrivateWindow] = []
+        var elements: [String: (element: AXUIElement, pid: pid_t)] = [:]
         for app in apps {
             let pid = app.processIdentifier
             let appElement = AXUIElementCreateApplication(pid)
@@ -59,12 +62,15 @@ public final class PrivateWindowScanner: @unchecked Sendable {
                 let identifier = copy(w, kAXIdentifierAttribute) as? String
                 guard PrivateWindowMatcher.isPrivate(title: title, identifier: identifier, bundleID: app.bundleIdentifier,
                                                      markers: s.markers) else { continue }
-                found.append(PrivateWindow(bundleID: app.bundleIdentifier ?? "pid-\(pid)",
+                let window = PrivateWindow(bundleID: app.bundleIdentifier ?? "pid-\(pid)",
                                            appName: app.localizedName ?? "App",
                                            windowKey: identifier ?? "\(pid)-\(CFHash(w))",
-                                           displayID: display(of: w)))
+                                           displayID: display(of: w))
+                found.append(window)
+                elements[window.identity] = (w, pid)
             }
         }
+        self.found = elements
         if found != current {
             current = found
             onChange(found)
@@ -86,6 +92,29 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         guard added.contains(.success) else { return }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
         observers[pid] = observer
+    }
+
+    /// Presses each window's close button. The app and its other windows stay open.
+    public func close(_ windows: [PrivateWindow]) {
+        for w in windows {
+            guard let el = found[w.identity]?.element,
+                  let button = copy(el, kAXCloseButtonAttribute) else { continue }
+            AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
+        }
+        scheduleRescan()
+    }
+
+    /// Quits each app that owns one of these windows; forces it if it's still running after 3 s
+    /// (a "close all tabs?" prompt, or a hung app).
+    public func quitApps(owning windows: [PrivateWindow]) {
+        let pids = Set(windows.compactMap { found[$0.identity]?.pid })
+        for pid in pids {
+            guard let app = NSRunningApplication(processIdentifier: pid) else { continue }
+            app.terminate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                if !app.isTerminated { app.forceTerminate() }
+            }
+        }
     }
 
     private func removeObserver(_ pid: pid_t) {

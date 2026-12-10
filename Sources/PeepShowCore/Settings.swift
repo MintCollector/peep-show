@@ -9,6 +9,15 @@ public enum BannerSize: String, Codable, CaseIterable, Sendable { case medium, l
 public enum BannerPosition: String, Codable, CaseIterable, Sendable { case top, topRight, center }
 public enum BannerColor: String, Codable, CaseIterable, Sendable { case red, orange, yellow, blue, purple }
 
+/// What to do to a private window when a warning level appears.
+public enum PrivateWindowAction: String, Codable, CaseIterable, Sendable {
+    case none
+    /// Close just the private windows; the app and its other windows stay.
+    case closeWindows
+    /// Quit the app that owns the private window, forcing it after a few seconds.
+    case quitApp
+}
+
 /// How one warning level looks and whether it makes a sound or buzz.
 public struct WarningStyle: Codable, Equatable, Sendable {
     public var color: BannerColor
@@ -19,6 +28,7 @@ public struct WarningStyle: Codable, Equatable, Sendable {
     public var alert: Bool
     /// The banner's headline.
     public var text: String
+    public var action: PrivateWindowAction = .none
 
     public static let defaultText = "Private window open"
 
@@ -38,7 +48,7 @@ public struct WarningStyle: Codable, Equatable, Sendable {
         return t.isEmpty ? Self.defaultText : t
     }
 
-    enum CodingKeys: String, CodingKey { case color, size, position, flash, alert, text }
+    enum CodingKeys: String, CodingKey { case color, size, position, flash, alert, text, action }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -48,6 +58,7 @@ public struct WarningStyle: Codable, Equatable, Sendable {
         flash = try c.decode(Bool.self, forKey: .flash)
         alert = try c.decode(Bool.self, forKey: .alert)
         text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? Self.defaultText
+        action = (try? c.decodeIfPresent(PrivateWindowAction.self, forKey: .action)) ?? .none
     }
 
     public static let gentle = WarningStyle(color: .orange, size: .large, position: .top, flash: false, alert: false)

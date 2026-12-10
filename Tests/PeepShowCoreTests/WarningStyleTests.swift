@@ -62,3 +62,41 @@ import Testing
     let style = try JSONDecoder().decode(WarningStyle.self, from: Data(old.utf8))
     #expect(style.color == .yellow && style.position == .center && style.text == "Private window open")
 }
+
+// James: optionally get rid of the private window when the critical (full) warning fires.
+@Test func noActionByDefault() {
+    #expect(Settings.defaults.style(for: .full).action == .none && Settings.defaults.style(for: .gentle).action == .none)
+}
+
+private func fullWith(_ action: PrivateWindowAction) -> Settings {
+    var s = Settings.defaults
+    s.styles[.full]?.action = action
+    return s
+}
+
+private let fullDecision = Decision(level: .full, reasons: [zoomShare], privateWindows: [safariPrivate, arcPrivate])
+
+@Test func actionTargetsTheNewPrivateWindows() {
+    let plan = PrivateWindowActions.plan(decision: fullDecision, previous: .quiet, settings: fullWith(.quitApp))
+    #expect(plan?.action == .quitApp && plan?.windows == [safariPrivate, arcPrivate])
+}
+
+@Test func actionRunsOncePerWindow() {
+    let earlier = Decision(level: .full, reasons: [zoomShare], privateWindows: [safariPrivate])
+    let plan = PrivateWindowActions.plan(decision: fullDecision, previous: earlier, settings: fullWith(.closeWindows))
+    #expect(plan?.windows == [arcPrivate])
+    #expect(PrivateWindowActions.plan(decision: fullDecision, previous: fullDecision, settings: fullWith(.closeWindows)) == nil)
+}
+
+@Test func actionSkipsOtherLevelsAndTheTestWarning() {
+    let gentle = Decision(level: .gentle, reasons: [teamsMic], privateWindows: [safariPrivate])
+    #expect(PrivateWindowActions.plan(decision: gentle, previous: .quiet, settings: fullWith(.quitApp)) == nil)
+    let test = Decision(level: .full, reasons: [zoomShare],
+                        privateWindows: [PrivateWindow(bundleID: "test", appName: "Test", windowKey: "test", displayID: nil)])
+    #expect(PrivateWindowActions.plan(decision: test, previous: .quiet, settings: fullWith(.quitApp)) == nil)
+}
+
+@Test func stylesSavedBeforeActionsExistedHaveNoAction() throws {
+    let old = #"{"color":"red","size":"large","position":"top","flash":false,"alert":true,"text":"Hi"}"#
+    #expect(try JSONDecoder().decode(WarningStyle.self, from: Data(old.utf8)).action == .none)
+}

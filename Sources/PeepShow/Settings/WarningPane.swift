@@ -6,6 +6,14 @@ struct WarningPane: View {
     @ObservedObject var model: AppModel
     @State private var editing: Level = .full
 
+    private func actionDetail(_ a: PrivateWindowAction) -> String {
+        switch a {
+        case .none: "The banner only."
+        case .closeWindows: "Closes the private window. The app’s other windows stay."
+        case .quitApp: "Quits the whole app, normal windows too. Forced after 3 seconds."
+        }
+    }
+
     private var style: Binding<WarningStyle> {
         Binding(get: { model.settings.style(for: editing) },
                 set: { v in model.update { $0.styles[editing] = v } })
@@ -75,6 +83,20 @@ struct WarningPane: View {
                 SwitchRow(title: "Flash", detail: "The banner pulses so it’s hard to miss.", isOn: style.flash)
                 Divider()
                 SwitchRow(title: "Sound or buzz", detail: "Alert when this level appears, using the settings below.", isOn: style.alert)
+                Divider()
+                HStack(spacing: Theme.Space.m) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Private window").font(.headline)
+                        Text(actionDetail(style.wrappedValue.action)).font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker("Private window", selection: style.action) {
+                        Text("Leave open").tag(PrivateWindowAction.none)
+                        Text("Close it").tag(PrivateWindowAction.closeWindows)
+                        Text("Quit the app").tag(PrivateWindowAction.quitApp)
+                    }
+                    .labelsHidden().frame(maxWidth: 180)
+                }
                 HStack {
                     Spacer()
                     Button("Test \(editing == .full ? "Full Alarm" : "Gentle")") { model.testWarning(level: editing) }

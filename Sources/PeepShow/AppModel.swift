@@ -175,6 +175,13 @@ final class AppModel: ObservableObject {
         let isNew = previous.level < d.level || !Set(d.reasons).isSubset(of: Set(previous.reasons))
             || !Set(d.privateWindows).isSubset(of: Set(previous.privateWindows))
         guard isNew else { return }
+        if let plan = PrivateWindowActions.plan(decision: d, previous: previous, settings: settings) {
+            switch plan.action {
+            case .closeWindows: scanner?.close(plan.windows)
+            case .quitApp: scanner?.quitApps(owning: plan.windows)
+            case .none: break
+            }
+        }
         let output = AlertOutputChooser.choose(level: d.level, settings: settings, route: route, snapshot: snapshot)
         Alerts.fire(output, soundName: settings.soundName)
         if case .menuOnly = placement {
