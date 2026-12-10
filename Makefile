@@ -79,4 +79,4 @@ test-warning:
 
 # Redraw the app icon into Resources/AppIcon.icns.
 icon:
-	mkdir -p build && swiftc -O scripts/make-icon.swift -o build/make-icon && build/make-icon Resources/AppIcon.icns
+	mkdir -p build && swiftc -O scripts/icon/main.swift Sources/PeepShow/Art/IconArt.swift -o build/make-icon && build/make-icon Resources/AppIcon.icns

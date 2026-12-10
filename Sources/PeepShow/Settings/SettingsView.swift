@@ -104,12 +104,7 @@ struct SettingsView: View {
 
     private var brand: some View {
         HStack(spacing: Theme.Space.s) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(LinearGradient(colors: [Theme.Brand.red, Theme.Brand.redDeep], startPoint: .top, endPoint: .bottom))
-                Image(systemName: "eye.slash.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-            }
-            .frame(width: 32, height: 32)
+            Image(nsImage: IconArt.appIconImage(size: 40)).frame(width: 40, height: 40).padding(-4)
             Text("Peep Show").font(.system(size: 17, weight: .semibold, design: .rounded))
             Spacer()
         }

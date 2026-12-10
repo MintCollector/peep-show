@@ -40,12 +40,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xl) {
             HStack(spacing: Theme.Space.m) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(LinearGradient(colors: [Theme.Brand.red, Theme.Brand.redDeep], startPoint: .top, endPoint: .bottom))
-                    Image(systemName: "eye.slash.fill").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-                }
-                .frame(width: 56, height: 56)
+                Image(nsImage: IconArt.appIconImage(size: 72)).frame(width: 72, height: 72).padding(-8)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Welcome to Peep Show").font(.title.weight(.bold))
                     Text("A private window open while you’re on a call or sharing? You’ll know first.")

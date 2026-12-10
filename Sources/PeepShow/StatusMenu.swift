@@ -6,7 +6,7 @@ import PeepShowSystem
 /// looks idle and the menu never says "private".
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let model: AppModel
     var openSettings: () -> Void = {}
 
@@ -21,14 +21,14 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     func updateIcon() {
         let state = MenuIconState.from(model.decision, model.snapshot, canSee: model.accessibilityGranted)
-        let (symbol, tint): (String, NSColor?) = switch state {
-        case .idle: ("eye", nil)
-        case .live: ("eye.fill", nil)
-        case .warning: ("exclamationmark.triangle.fill", .systemRed)
-        case .blind: ("eye.trianglebadge.exclamationmark", .systemOrange)
+        let (glyph, tint): (IconArt.Glyph, NSColor?) = switch state {
+        case .idle: (.idle, nil)
+        case .live: (.live, nil)
+        case .warning: (.warning, .systemRed)
+        case .blind: (.blind, .systemOrange)
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Peep Show")
-        image?.isTemplate = tint == nil
+        let image = IconArt.menuGlyph(glyph)
+        image.accessibilityDescription = "Peep Show"
         item.button?.image = image
         item.button?.contentTintColor = tint
     }
