@@ -60,6 +60,38 @@ public enum PrivateWindowMatcher {
                                  markers: [WindowMarker]) -> Bool {
         markers.contains { $0.matches(title: title, identifier: identifier, bundleID: bundleID) }
     }
+
+    /// Browsers whose private windows look like normal ones from the outside (same title, no ID),
+    /// with the title of the group their toolbar shows only in a private window. Built in rather
+    /// than a marker, so it reaches settings saved before it existed.
+    /// Tested on macOS 27, Ardia 0.2.51: every window's AXTitle is "Ardia" and AXIdentifier is
+    /// empty. A private window's toolbar holds an AXGroup titled "Incognito": on a new tab it sits
+    /// right in the toolbar, with a page loaded it's inside the "Edit Address" button.
+    public static let toolbarBadges: [String: String] = ["com.ardia.browser": "Incognito"]
+
+    /// How far below the window to look for a toolbar badge.
+    public static let badgeDepth = 3
+
+    /// Whether this window's chrome holds a group titled `badge`, within `badgeDepth` levels.
+    /// Never looks inside web content, so a page that says "Incognito" can't count.
+    public static func hasToolbarBadge<Node: ChromeNode>(_ window: Node, badge: String) -> Bool {
+        func search(_ node: Node, _ depth: Int) -> Bool {
+            guard depth < badgeDepth else { return false }
+            return node.children.contains { child in
+                if child.role == "AXGroup", child.title?.caseInsensitiveCompare(badge) == .orderedSame { return true }
+                if child.role == "AXScrollArea" || child.role == "AXWebArea" { return false }
+                return search(child, depth + 1)
+            }
+        }
+        return search(window, 0)
+    }
+}
+
+/// One element of a window's Accessibility tree, as far as `hasToolbarBadge` needs it.
+public protocol ChromeNode {
+    var role: String? { get }
+    var title: String? { get }
+    var children: [Self] { get }
 }
 
 /// A private window found on screen.
@@ -86,6 +118,7 @@ public enum BrowserList {
     public static let defaultBundleIDs: [String] = [
         "com.apple.Safari",
         "company.thebrowser.Browser", // Arc
+        "com.ardia.browser",
         "com.google.Chrome",
         "org.mozilla.firefox",
         "com.brave.Browser",

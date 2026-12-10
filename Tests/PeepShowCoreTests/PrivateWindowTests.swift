@@ -34,3 +34,45 @@ private func isPrivate(_ title: String?, _ identifier: String?) -> Bool {
     #expect(BrowserList.defaultBundleIDs.contains("com.apple.Safari"))
     #expect(BrowserList.defaultBundleIDs.contains("company.thebrowser.Browser"))
 }
+
+private struct Node: ChromeNode {
+    var role: String?
+    var title: String?
+    var children: [Node] = []
+}
+
+private func group(_ title: String?, _ children: [Node] = []) -> Node { Node(role: "AXGroup", title: title, children: children) }
+private func button(_ title: String?, _ children: [Node] = []) -> Node { Node(role: "AXButton", title: title, children: children) }
+
+/// Ardia's trees as read on macOS 27 (Ardia 0.2.51), trimmed.
+private let ardiaPrivateNewTab = Node(role: "AXWindow", title: "Ardia", children: [
+    group(nil, [button("Go Back (⌘[)"), group("Incognito"), Node(role: "Heading", title: "Incognito")]),
+    button(nil),
+])
+private let ardiaPrivatePage = Node(role: "AXWindow", title: "Ardia", children: [
+    Node(role: "AXScrollArea", children: [Node(role: "AXWebArea", title: "Google")]),
+    group(nil, [button("Refresh (⌘R)"), button("Edit Address", [group("Incognito"), button("Site Controls")])]),
+])
+private let ardiaNormal = Node(role: "AXWindow", title: "Ardia", children: [
+    Node(role: "AXScrollArea", children: [Node(role: "AXWebArea", title: "Incognito", children: [group("Incognito")])]),
+    group(nil, [button("Incognito"), button("Edit Address", [button("Site Controls")])]),
+])
+
+@Test func ardiaPrivateWindowByToolbarBadge() {
+    #expect(PrivateWindowMatcher.hasToolbarBadge(ardiaPrivateNewTab, badge: "Incognito"))
+    #expect(PrivateWindowMatcher.hasToolbarBadge(ardiaPrivatePage, badge: "Incognito"))
+}
+
+@Test func ardiaNormalWindowIgnoresPageContentAndTabs() {
+    #expect(!PrivateWindowMatcher.hasToolbarBadge(ardiaNormal, badge: "Incognito"))
+}
+
+@Test func toolbarBadgeStopsAtDepth() {
+    let deep = Node(role: "AXWindow", children: [group(nil, [group(nil, [group(nil, [group("Incognito")])])])])
+    #expect(!PrivateWindowMatcher.hasToolbarBadge(deep, badge: "Incognito"))
+}
+
+@Test func ardiaIsWatchedAndHasABadge() {
+    #expect(BrowserList.defaultBundleIDs.contains("com.ardia.browser"))
+    #expect(PrivateWindowMatcher.toolbarBadges["com.ardia.browser"] == "Incognito")
+}
