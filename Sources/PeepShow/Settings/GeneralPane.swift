@@ -33,6 +33,12 @@ struct GeneralPane: View {
                           detailTint: model.loginItemProblem == nil ? .secondary : Theme.Tint.attention)
             }
 
+            Card {
+                SwitchRow(title: "Panic shortcut: ⌃⌥⌘P",
+                          detail: "Closes every private window at once, from any app.",
+                          isOn: model.binding(\.panicHotkey))
+            }
+
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 SectionLabel(text: "Pause")
                 Card {

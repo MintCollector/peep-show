@@ -24,6 +24,20 @@ enum Snapshots {
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
             }
         }
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 480),
+                                  styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+            window.titlebarAppearsTransparent = true
+            window.appearance = NSAppearance(named: appearance)
+            let host = NSHostingView(rootView: WelcomeView(model: model) {})
+            window.contentView = host
+            window.setContentSize(host.fittingSize)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let name = "welcome-\(appearance == .aqua ? "light" : "dark").png"
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
+        }
         exit(0)
     }
 }

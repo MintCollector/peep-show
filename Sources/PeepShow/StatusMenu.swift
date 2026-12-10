@@ -20,11 +20,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     func updateIcon() {
-        let state = MenuIconState.from(model.decision, model.snapshot)
+        let state = MenuIconState.from(model.decision, model.snapshot, canSee: model.accessibilityGranted)
         let (symbol, tint): (String, NSColor?) = switch state {
         case .idle: ("eye", nil)
         case .live: ("eye.fill", nil)
         case .warning: ("exclamationmark.triangle.fill", .systemRed)
+        case .blind: ("eye.trianglebadge.exclamationmark", .systemOrange)
         }
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Peep Show")
         image?.isTemplate = tint == nil
@@ -44,6 +45,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(disabled(statusLine(sharing: sharing)))
         if s.screenDetectionDegraded { menu.addItem(disabled("Screen detection degraded")) }
         if !model.accessibilityGranted {
+            if !sharing { menu.addItem(disabled("Can’t see browser windows")) }
             menu.addItem(action("Grant Accessibility…") { AccessibilityPermission.openSettings() })
         }
         menu.addItem(.separator())
@@ -58,6 +60,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             })
         }
         if model.decision.level > .none { menu.addItem(action(sharing ? "Dismiss" : "Dismiss Warning") { [model] in model.dismiss() }) }
+        if !sharing, !model.privateWindowsEmpty {
+            menu.addItem(action("Close Private Windows") { [model] in model.closeAllPrivateWindows() })
+        }
         menu.addItem(.separator())
         menu.addItem(action("Test Warning") { [model] in model.testWarning() })
         menu.addItem(action("Settings…", key: ",") { [weak self] in self?.openSettings() })

@@ -2,11 +2,13 @@ import Foundation
 
 /// The menu bar icon. While a screen is shared the menu bar may be seen, so it looks idle.
 public enum MenuIconState: Equatable, Sendable {
-    case idle, live, warning
+    /// `blind`: Accessibility is off, so private windows can't be seen.
+    case idle, live, warning, blind
 
-    public static func from(_ d: Decision, _ s: Snapshot) -> MenuIconState {
+    public static func from(_ d: Decision, _ s: Snapshot, canSee: Bool = true) -> MenuIconState {
         // Degraded detection means a share may be live without our knowing.
         if s.isSharingScreen || s.screenDetectionDegraded { return .idle }
+        if !canSee { return .blind }
         if d.level > .none { return .warning }
         return s.live.isEmpty ? .idle : .live
     }

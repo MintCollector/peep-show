@@ -67,7 +67,7 @@ public final class LogStream: @unchecked Sendable {
         pipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             guard !data.isEmpty else { handle.readabilityHandler = nil; return }
-            for line in buffer.append(String(decoding: data, as: UTF8.self)) { onLine(line) }
+            for line in buffer.append(data) { onLine(line) }
         }
         p.terminationHandler = { [weak self] _ in
             guard let self else { return }

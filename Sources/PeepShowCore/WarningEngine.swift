@@ -72,3 +72,28 @@ public enum PrivateWindowActions {
         return windows.isEmpty ? nil : Plan(action: action, windows: windows)
     }
 }
+
+/// A warning left showing too long gets its level's escalation action.
+public enum Escalation {
+    public static func due(shownSince: Date?, now: Date, style: WarningStyle) -> PrivateWindowAction? {
+        guard style.escalation != .none, let since = shownSince,
+              now.timeIntervalSince(since) >= TimeInterval(style.escalateAfter) else { return nil }
+        return style.escalation
+    }
+}
+
+/// The camera as a live sensor. The camera hardware reports "on" a moment before Control Center
+/// names the app; when some apps are ignored, wait up to 1.5 s for the name so an ignored app
+/// doesn't flash a banner.
+public enum CameraSensor {
+    public static let grace: TimeInterval = 1.5
+
+    public static func live(on: Bool, since: Date?, attributions: [Attribution], ignoredApps: [String],
+                            now: Date) -> [LiveSensor] {
+        guard on else { return [] }
+        let apps = attributions.filter { $0.sensor == .camera }.map(\.app)
+        if !apps.isEmpty { return apps.map { LiveSensor(sensor: .camera, app: $0) } }
+        if !ignoredApps.isEmpty, let since, now.timeIntervalSince(since) < grace { return [] }
+        return [LiveSensor(sensor: .camera, app: nil)]
+    }
+}

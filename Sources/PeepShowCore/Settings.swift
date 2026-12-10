@@ -30,6 +30,9 @@ public struct WarningStyle: Codable, Equatable, Sendable {
     /// The banner's headline.
     public var text: String
     public var action: PrivateWindowAction = .none
+    /// What to do if this warning is still showing (not dismissed) after `escalateAfter` seconds.
+    public var escalation: PrivateWindowAction = .none
+    public var escalateAfter: Int = 15
 
     public static let defaultText = "Private window open"
 
@@ -49,7 +52,7 @@ public struct WarningStyle: Codable, Equatable, Sendable {
         return t.isEmpty ? Self.defaultText : t
     }
 
-    enum CodingKeys: String, CodingKey { case color, size, position, flash, alert, text, action }
+    enum CodingKeys: String, CodingKey { case color, size, position, flash, alert, text, action, escalation, escalateAfter }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -60,6 +63,8 @@ public struct WarningStyle: Codable, Equatable, Sendable {
         alert = try c.decode(Bool.self, forKey: .alert)
         text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? Self.defaultText
         action = (try? c.decodeIfPresent(PrivateWindowAction.self, forKey: .action)) ?? .none
+        escalation = (try? c.decodeIfPresent(PrivateWindowAction.self, forKey: .escalation)) ?? .none
+        escalateAfter = (try? c.decodeIfPresent(Int.self, forKey: .escalateAfter)) ?? 15
     }
 
     public static let gentle = WarningStyle(color: .orange, size: .large, position: .top, flash: false, alert: false)
@@ -83,6 +88,8 @@ public struct Settings: Codable, Equatable, Sendable {
     /// The look of each warning level.
     public var styles: [Level: WarningStyle]
     public var startAtLogin: Bool
+    /// ⌃⌥⌘P closes every private window.
+    public var panicHotkey: Bool
     public var pausedUntil: Date?
 
     public static let defaults = Settings(
@@ -98,12 +105,13 @@ public struct Settings: Codable, Equatable, Sendable {
         hapticEnabled: true,
         styles: [.gentle: .gentle, .full: .full],
         startAtLogin: true,
+        panicHotkey: true,
         pausedUntil: nil)
 
     public init(enabled: [Sensor: Bool], levels: [Sensor: Level], watchedApps: [String], scanAllApps: Bool,
                 markers: [WindowMarker], ignoredApps: [String], leakyApps: [String], soundEnabled: Bool,
                 soundName: String, hapticEnabled: Bool, styles: [Level: WarningStyle],
-                startAtLogin: Bool, pausedUntil: Date?) {
+                startAtLogin: Bool, panicHotkey: Bool, pausedUntil: Date?) {
         self.enabled = enabled
         self.levels = levels
         self.watchedApps = watchedApps
@@ -116,12 +124,13 @@ public struct Settings: Codable, Equatable, Sendable {
         self.hapticEnabled = hapticEnabled
         self.styles = styles
         self.startAtLogin = startAtLogin
+        self.panicHotkey = panicHotkey
         self.pausedUntil = pausedUntil
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, levels, watchedApps, scanAllApps, markers, ignoredApps, leakyApps, soundEnabled,
-             soundName, hapticEnabled, styles, startAtLogin, pausedUntil
+             soundName, hapticEnabled, styles, startAtLogin, panicHotkey, pausedUntil
     }
 
     public init(from decoder: Decoder) throws {
@@ -142,6 +151,7 @@ public struct Settings: Codable, Equatable, Sendable {
         hapticEnabled = get(.hapticEnabled, d.hapticEnabled)
         styles = get(.styles, d.styles)
         startAtLogin = get(.startAtLogin, d.startAtLogin)
+        panicHotkey = get(.panicHotkey, d.panicHotkey)
         pausedUntil = try? c.decodeIfPresent(Date.self, forKey: .pausedUntil)
     }
 }

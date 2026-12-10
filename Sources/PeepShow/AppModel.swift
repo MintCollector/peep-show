@@ -4,6 +4,7 @@ import PeepShowCore
 import PeepShowSystem
 import os
 import ServiceManagement
+@preconcurrency import UserNotifications
 
 /// Debug-level only: not kept on disk, visible to `log stream --level debug` for checks.
 private let log = Logger(subsystem: "com.jedwards.peepshow", category: "state")
@@ -21,6 +22,12 @@ final class AppModel: ObservableObject {
     private var engine = WarningEngine()
     private let banner = WarningBanner()
     private var camera = false
+    private var cameraSince: Date?
+    /// What the rules decided, before any test banner is laid over it.
+    private var real: Decision = .quiet
+    private var realShownSince: Date?
+    private var escalationTimer: Timer?
+    private let hotKey = HotKey()
     private var mic: [LiveSensor] = []
     private var screen = ScreenShareState()
     private var vnc = false
@@ -45,7 +52,7 @@ final class AppModel: ObservableObject {
     }
 
     func start() {
-        let cam = CameraMonitor { [weak self] on in onMain(self) { $0.camera = on; $0.refresh() } }
+        let cam = CameraMonitor { [weak self] on in onMain(self) { $0.cameraChanged(on) } }
         let mic = MicMonitor { [weak self] live in onMain(self) { $0.mic = live; $0.refresh() } }
         let scr = ScreenShareMonitor { [weak self] s in onMain(self) { $0.screen = s; $0.refresh() } }
         let vnc = VNCMonitor { [weak self] on in onMain(self) { $0.vnc = on; $0.refresh() } }
@@ -60,18 +67,77 @@ final class AppModel: ObservableObject {
         cam.start(); mic.start(); scr.start(); vnc.start(); route.start()
         scanner.start()
         if !accessibilityGranted { AccessibilityPermission.request() }
-        setStartAtLogin(settings.startAtLogin)
+        syncLoginItem()
         schedulePauseEnd()
-        // Accessibility can be granted at any time; notice it without a relaunch.
+        updateHotKey()
+        // Accessibility can be granted or revoked at any time; notice both without a relaunch.
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            onMain(self) { model in
-                guard !model.accessibilityGranted, AccessibilityPermission.isGranted else { return }
-                model.accessibilityGranted = true
-                // Observers made before the grant never got their notifications.
-                model.scanner?.resetObservers()
-                model.scanner?.rescan()
-            }
+            onMain(self) { $0.checkAccessibility() }
         }
+    }
+
+    private func checkAccessibility() {
+        let granted = AccessibilityPermission.isGranted
+        guard granted != accessibilityGranted else { return }
+        accessibilityGranted = granted
+        if granted {
+            // Observers made before the grant never got their notifications.
+            scanner?.resetObservers()
+            scanner?.rescan()
+        } else {
+            privateWindows = []
+            Self.notify(title: "Peep Show can’t see browser windows",
+                        body: "Accessibility was turned off. Allow it again in System Settings > Privacy & Security.")
+        }
+        refresh()
+    }
+
+    static func notify(title: String, body: String) {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+            guard ok else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        }
+    }
+
+    private func cameraChanged(_ on: Bool) {
+        camera = on
+        cameraSince = on ? Date() : nil
+        refresh()
+        // An unnamed camera waits for its app's name; re-check once the wait is over.
+        if on, !settings.ignoredApps.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + CameraSensor.grace + 0.1) { [weak self] in self?.refresh() }
+        }
+    }
+
+    /// Closes every private window now (the panic hotkey).
+    func closeAllPrivateWindows() {
+        scanner?.rescan()
+        scanner?.close(privateWindows)
+    }
+
+    private func updateHotKey() {
+        if settings.panicHotkey {
+            hotKey.register { [weak self] in self?.closeAllPrivateWindows() }
+        } else {
+            hotKey.unregister()
+        }
+    }
+
+    /// Sets the login item up once. After that the setting follows System Settings, so removing
+    /// Peep Show there sticks.
+    private func syncLoginItem() {
+        let key = "loginItemSetUp"
+        if !UserDefaults.standard.bool(forKey: key) {
+            UserDefaults.standard.set(true, forKey: key)
+            setStartAtLogin(settings.startAtLogin)
+            return
+        }
+        let enabled = SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval
+        if enabled != settings.startAtLogin { update { $0.startAtLogin = enabled } }
     }
 
     func update(_ change: (inout Settings) -> Void) {
@@ -81,6 +147,7 @@ final class AppModel: ObservableObject {
         settings = s
         scanner?.rescan()
         schedulePauseEnd()
+        updateHotKey()
         refresh()
     }
 
@@ -113,8 +180,12 @@ final class AppModel: ObservableObject {
     }
 
     func dismiss() {
-        engine.dismiss()
-        testUntil = nil
+        // Dismissing the test banner ends the test only; a real warning beneath stays.
+        if let until = testUntil, until > Date() {
+            testUntil = nil
+        } else {
+            engine.dismiss()
+        }
         refresh()
     }
 
@@ -124,23 +195,24 @@ final class AppModel: ObservableObject {
         testLevel = level
         testUntil = Date().addingTimeInterval(5)
         refresh()
+        let output = AlertOutputChooser.choose(level: level, settings: settings, route: route, snapshot: snapshot)
+        Alerts.fire(output, soundName: settings.soundName)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.1) { [weak self] in self?.refresh() }
     }
 
     private func refresh() {
         var live: [LiveSensor] = []
         let dots = screen.attributions
-        if camera {
-            let apps = dots.filter { $0.sensor == .camera }.map(\.app)
-            live += apps.isEmpty ? [LiveSensor(sensor: .camera, app: nil)] : apps.map { LiveSensor(sensor: .camera, app: $0) }
-        }
+        live += CameraSensor.live(on: camera, since: cameraSince, attributions: dots,
+                                  ignoredApps: settings.ignoredApps, now: Date())
         live += mic
         live += dots.filter { $0.sensor == .screen }.map { LiveSensor(sensor: .screen, app: $0.app) }
         if vnc { live.append(LiveSensor(sensor: .vnc, app: nil)) }
 
         snapshot = Snapshot(live: live, privateWindows: privateWindows, shareFilter: screen.shareFilter,
                             shareAudio: screen.shareAudio, screenDetectionDegraded: screen.degraded)
-        var next = engine.evaluate(snapshot, settings: settings, now: Date())
+        let realNext = engine.evaluate(snapshot, settings: settings, now: Date())
+        var next = realNext
         if let until = testUntil, until > Date() {
             next = Decision(level: testLevel, reasons: [LiveSensor(sensor: .screen, app: "Test")],
                             privateWindows: [PrivateWindow(bundleID: "test", appName: "Test", windowKey: "test", displayID: nil)])
@@ -155,10 +227,14 @@ final class AppModel: ObservableObject {
         }
         decision = next
         pollWhileLive()
-        present(next, previous: previous)
+        let previousReal = real
+        real = realNext
+        trackEscalation(previous: previousReal)
+        show(next)
+        act(realNext, previous: previousReal)
     }
 
-    private func present(_ d: Decision, previous: Decision) {
+    private func show(_ d: Decision) {
         guard d.level > .none else {
             banner.hide()
             return
@@ -171,16 +247,49 @@ final class AppModel: ObservableObject {
         } else {
             banner.show(d, placement: placement, style: settings.style(for: d.level))
         }
+    }
+
+    /// Starts the escalation clock when a real warning appears or gets louder; stops it when quiet.
+    private func trackEscalation(previous: Decision) {
+        if real.level == .none {
+            realShownSince = nil
+            escalationTimer?.invalidate()
+            escalationTimer = nil
+            return
+        }
+        if previous.level < real.level { realShownSince = Date() }
+        guard escalationTimer == nil, settings.style(for: real.level).escalation != .none else { return }
+        escalationTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            onMain(self) { $0.escalateIfDue() }
+        }
+    }
+
+    private func escalateIfDue() {
+        guard let action = Escalation.due(shownSince: realShownSince, now: Date(), style: settings.style(for: real.level)) else { return }
+        perform(action, on: real.privateWindows)
+        realShownSince = Date() // try again later if the window survives
+    }
+
+    private func perform(_ action: PrivateWindowAction, on windows: [PrivateWindow]) {
+        switch action {
+        case .closeWindows: scanner?.close(windows)
+        case .quitApp: scanner?.killApps(owning: windows)
+        case .none: break
+        }
+    }
+
+    /// Alerts and actions for real warnings only, once per new situation.
+    private func act(_ d: Decision, previous: Decision) {
+        guard d.level > .none else { return }
+        let screens = NSScreen.screens.compactMap(\.displayID)
+        let placement = BannerPlacement.place(decision: d, snapshot: snapshot, settings: settings,
+                                              activeDisplays: screens, mainDisplay: CGMainDisplayID())
         // Alert once per new situation, not on every refresh.
         let isNew = previous.level < d.level || !Set(d.reasons).isSubset(of: Set(previous.reasons))
             || !Set(d.privateWindows).isSubset(of: Set(previous.privateWindows))
         guard isNew else { return }
         if let plan = PrivateWindowActions.plan(decision: d, previous: previous, settings: settings) {
-            switch plan.action {
-            case .closeWindows: scanner?.close(plan.windows)
-            case .quitApp: scanner?.killApps(owning: plan.windows)
-            case .none: break
-            }
+            perform(plan.action, on: plan.windows)
         }
         let output = AlertOutputChooser.choose(level: d.level, settings: settings, route: route, snapshot: snapshot)
         Alerts.fire(output, soundName: settings.soundName)
@@ -244,4 +353,8 @@ enum Describe {
         var seen = Set<String>()
         return d.privateWindows.map(\.appName).filter { seen.insert($0).inserted }.joined(separator: ", ")
     }
+}
+
+extension AppModel {
+    var privateWindowsEmpty: Bool { snapshot.privateWindows.isEmpty }
 }

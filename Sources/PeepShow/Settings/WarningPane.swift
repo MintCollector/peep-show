@@ -97,6 +97,27 @@ struct WarningPane: View {
                     }
                     .labelsHidden().frame(maxWidth: 180)
                 }
+                Divider()
+                HStack(spacing: Theme.Space.m) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("If ignored").font(.headline)
+                        Text(style.wrappedValue.escalation == .none
+                             ? "Nothing more happens while the banner shows."
+                             : "If the banner is still up after \(style.wrappedValue.escalateAfter) s, this happens.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if style.wrappedValue.escalation != .none {
+                        Stepper("\(style.wrappedValue.escalateAfter) s", value: style.escalateAfter, in: 5...120, step: 5)
+                            .fixedSize()
+                    }
+                    Picker("If ignored", selection: style.escalation) {
+                        Text("Do nothing").tag(PrivateWindowAction.none)
+                        Text("Close it").tag(PrivateWindowAction.closeWindows)
+                        Text("Kill the app").tag(PrivateWindowAction.quitApp)
+                    }
+                    .labelsHidden().frame(maxWidth: 180)
+                }
                 HStack {
                     Spacer()
                     Button("Test \(editing == .full ? "Full Alarm" : "Gentle")") { model.testWarning(level: editing) }

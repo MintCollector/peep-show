@@ -9,7 +9,7 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     private let settings: @Sendable () -> Settings
     private let onChange: @Sendable ([PrivateWindow]) -> Void
     private var observers: [pid_t: AXObserver] = [:]
-    private var watchedWindows: Set<CFHashCode> = []
+    private var watchedWindows: [pid_t: Set<CFHashCode>] = [:]
     private var current: [PrivateWindow]?
     /// The last scan's private windows, by identity, for closing or quitting them.
     private var found: [String: (element: AXUIElement, pid: pid_t)] = [:]
@@ -112,6 +112,7 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     }
 
     private func removeObserver(_ pid: pid_t) {
+        watchedWindows[pid] = nil
         guard let observer = observers.removeValue(forKey: pid) else { return }
         CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
     }
@@ -123,7 +124,7 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     }
 
     private func watchDestroyed(_ window: AXUIElement, pid: pid_t) {
-        guard let observer = observers[pid], watchedWindows.insert(CFHash(window)).inserted else { return }
+        guard let observer = observers[pid], watchedWindows[pid, default: []].insert(CFHash(window)).inserted else { return }
         let me = Unmanaged.passUnretained(self).toOpaque()
         AXObserverAddNotification(observer, window, kAXUIElementDestroyedNotification as CFString, me)
         AXObserverAddNotification(observer, window, kAXTitleChangedNotification as CFString, me)
@@ -136,7 +137,8 @@ public final class PrivateWindowScanner: @unchecked Sendable {
 
     private func display(of window: AXUIElement) -> UInt32? {
         var origin = CGPoint.zero, size = CGSize.zero
-        guard let p = copy(window, kAXPositionAttribute), let s = copy(window, kAXSizeAttribute),
+        guard let p = copy(window, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(),
+              let s = copy(window, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(),
               AXValueGetValue(p as! AXValue, .cgPoint, &origin),
               AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
         var id: CGDirectDisplayID = 0

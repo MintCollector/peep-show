@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = AppModel()
     private var menu: StatusMenu!
     private lazy var settingsWindow = SettingsWindow(model: model)
+    private lazy var welcomeWindow = WelcomeWindow(model: model)
     private var bag: Set<AnyCancellable> = []
     private var sigterm: DispatchSourceSignal?
 
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.menu.updateIcon() }
             .store(in: &bag)
         model.start()
+        if WelcomeWindow.needed { welcomeWindow.show() }
         // `make test-warning` (or any script) can show the test banner: handy for capture checks.
         DistributedNotificationCenter.default().addObserver(forName: .init("com.jedwards.peepshow.test"),
                                                             object: nil, queue: .main) { [weak self] n in

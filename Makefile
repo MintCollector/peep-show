@@ -14,7 +14,7 @@ INSTALL_DIR ?= $(HOME)/Applications
 APP         := build/Peep Show.app
 BIN         := .build/release
 
-.PHONY: help test build app cert sign install dump clean probe watch snapshots test-warning
+.PHONY: help test build app cert sign install dump clean probe watch snapshots test-warning icon
 
 help:
 	@sed -n '1,10p' Makefile | sed 's/^# \{0,1\}//'
@@ -31,6 +31,8 @@ app: build
 	mkdir -p "$(APP)/Contents/MacOS"
 	cp $(BIN)/$(APP_NAME) "$(APP)/Contents/MacOS/$(APP_NAME)"
 	cp Resources/Info.plist "$(APP)/Contents/Info.plist"
+	mkdir -p "$(APP)/Contents/Resources"
+	cp Resources/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
 
 cert:
 	scripts/make-signing-cert.sh "$(IDENTITY)"
@@ -74,3 +76,7 @@ snapshots:
 # Show the installed app's test banner for 5 s (LEVEL=gentle for the gentle one).
 test-warning:
 	swift -e 'import Foundation; DistributedNotificationCenter.default().postNotificationName(.init("com.jedwards.peepshow.test"), object: "$(or $(LEVEL),full)", userInfo: nil, deliverImmediately: true)'
+
+# Redraw the app icon into Resources/AppIcon.icns.
+icon:
+	mkdir -p build && swiftc -O scripts/make-icon.swift -o build/make-icon && build/make-icon Resources/AppIcon.icns
