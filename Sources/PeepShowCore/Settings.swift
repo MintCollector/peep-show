@@ -34,7 +34,10 @@ public struct WarningStyle: Codable, Equatable, Sendable {
     public var escalation: PrivateWindowAction = .none
     public var escalateAfter: Int = 15
 
-    public static let defaultText = "Private window open"
+    /// Safe if a share ever shows it: says nothing about private windows.
+    public static let defaultText = "Heads up: you’re live"
+    /// The old default, replaced on load.
+    static let oldDefaultText = "Private window open"
 
     public init(color: BannerColor, size: BannerSize, position: BannerPosition, flash: Bool, alert: Bool,
                 text: String = WarningStyle.defaultText) {
@@ -61,7 +64,8 @@ public struct WarningStyle: Codable, Equatable, Sendable {
         position = try c.decode(BannerPosition.self, forKey: .position)
         flash = try c.decode(Bool.self, forKey: .flash)
         alert = try c.decode(Bool.self, forKey: .alert)
-        text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? Self.defaultText
+        let saved = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? Self.defaultText
+        text = saved == Self.oldDefaultText ? Self.defaultText : saved
         action = (try? c.decodeIfPresent(PrivateWindowAction.self, forKey: .action)) ?? .none
         escalation = (try? c.decodeIfPresent(PrivateWindowAction.self, forKey: .escalation)) ?? .none
         escalateAfter = (try? c.decodeIfPresent(Int.self, forKey: .escalateAfter)) ?? 15
