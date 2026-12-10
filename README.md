@@ -76,7 +76,6 @@ Sources/
 ## Caveats
 
 - **Screen-share detection reads undocumented macOS logs** (Control Center's privacy-dot attributions and replayd's capture filter). A macOS update could change their format. If that happens, Peep Show says detection is degraded and keeps the menu bar icon neutral.
-- **Only Safari and Arc are tested.** The Chrome, Firefox, Edge and Brave title markers are educated guesses. You can edit the markers under Settings → Browsers → Advanced.
 - **The hidden banner depends on each meeting app capturing through ScreenCaptureKit.** If an app can see it, add that app under Warning → "Apps that can see hidden windows". Peep Show will then move the banner to a screen that isn't being shared.
 
 ## Privacy
