@@ -222,7 +222,7 @@ final class AppModel: ObservableObject {
     private func show(_ content: BannerContent, level: Level, windowDisplay: UInt32?) {
         let placement = placement(windowDisplay: windowDisplay)
         guard case .display = placement else { return banner.hide() }
-        banner.show(content, placement: placement, style: settings.style(for: level))
+        banner.show(content, placement: placement, style: settings.style(for: level), look: settings.look(for: level))
     }
 
     private func placement(windowDisplay: UInt32?) -> BannerPlacement {

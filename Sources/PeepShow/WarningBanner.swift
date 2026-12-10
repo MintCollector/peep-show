@@ -28,27 +28,32 @@ final class WarningBanner {
     private var panel: NSPanel?
     private var raiseTimer: Timer?
     /// What's on screen now, so an unchanged refresh doesn't rebuild the view (and restart its flash).
-    private var shown: (content: BannerContent, placement: BannerPlacement, style: WarningStyle)?
+    private var shown: (content: BannerContent, placement: BannerPlacement, style: WarningStyle, look: BannerLook)?
     var onDismiss: () -> Void = {}
     var onClose: () -> Void = {}
 
-    func show(_ content: BannerContent, placement: BannerPlacement, style: WarningStyle) {
-        if let shown, shown.content == content, shown.placement == placement, shown.style == style { return }
+    func show(_ content: BannerContent, placement: BannerPlacement, style: WarningStyle, look: BannerLook) {
+        if let shown, shown.content == content, shown.placement == placement, shown.style == style, shown.look == look { return }
         guard case let .display(id) = placement,
               let screen = NSScreen.screens.first(where: { $0.displayID == id }) ?? NSScreen.main else { return }
-        let frame = Self.frame(on: screen, size: style.size, position: style.position)
-        let view = BannerView(title: style.displayText, reasons: content.reasons, apps: content.apps, lit: content.lit,
+        let view = BannerView(look: look, title: style.displayText, reasons: content.reasons, apps: content.apps, lit: content.lit,
                               big: style.size != .medium, flash: style.flash, color: style.color.swiftUI,
                               // Decided by what's drawn, not the clock: the test banner's button
                               // closes nothing even if its time runs out mid-click.
                               close: content == .test ? {} : { [weak self] in self?.onClose() },
                               dismiss: { [weak self] in self?.onDismiss() })
         let p = panel ?? Self.makePanel()
-        p.contentView = NSHostingView(rootView: view)
+        let host = NSHostingView(rootView: view)
+        p.contentView = host
+        let frame = look.usesSizeAndPosition
+            ? Self.frame(on: screen, size: style.size, position: style.position)
+            : Self.frame(on: screen, look: look, size: host.fittingSize)
         p.setFrame(frame, display: true)
+        // The shadow follows the look's shape, which changes with the look.
+        p.invalidateShadow()
         p.orderFrontRegardless()
         panel = p
-        shown = (content, placement, style)
+        shown = (content, placement, style, look)
         // Something else at the same level can still cover it: re-raise every second.
         if raiseTimer == nil {
             raiseTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak p] _ in
@@ -77,6 +82,17 @@ final class WarningBanner {
         return p
     }
 
+    /// Where an Apple-style look sits: the card top right, the capsule top centre, the alert centred.
+    static func frame(on screen: NSScreen, look: BannerLook, size: NSSize) -> NSRect {
+        let area = screen.visibleFrame
+        let (w, h) = (size.width, size.height)
+        return switch look {
+        case .card: NSRect(x: area.maxX - w - 16, y: area.maxY - h - 12, width: w, height: h)
+        case .capsule: NSRect(x: area.midX - w / 2, y: area.maxY - h - 12, width: w, height: h)
+        case .alert, .bold: NSRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
+        }
+    }
+
     static func frame(on screen: NSScreen, size: BannerSize, position: BannerPosition) -> NSRect {
         let area = screen.visibleFrame
         let (w, h): (CGFloat, CGFloat) = switch size {
@@ -93,6 +109,7 @@ final class WarningBanner {
 }
 
 struct BannerView: View {
+    var look: BannerLook = .bold
     let title: String
     let reasons: String
     let apps: String
@@ -104,6 +121,16 @@ struct BannerView: View {
     let dismiss: () -> Void
 
     var body: some View {
+        switch look {
+        case .card: card
+        case .capsule: capsule
+        case .alert: alert
+        case .bold: bold
+        }
+    }
+
+    /// A solid slab of the level's colour, sized by the Size setting.
+    private var bold: some View {
         HStack(alignment: .center, spacing: 16) {
             // Peep Show's own face, not a warning sign: harmless if a share ever shows it.
             AppIconView(size: big ? 84 : 44)

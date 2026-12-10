@@ -50,6 +50,33 @@ enum Snapshots {
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             save(window.contentView, name)
         }
+        // Each Apple-style look over a desktop, light and dark: their glass shows what's behind.
+        Glass.withinWindow = true
+        for look in [BannerLook.card, .capsule, .alert] {
+            for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+                for (level, style) in [("full", WarningStyle.full), ("gentle", WarningStyle.gentle)] {
+                    let banner = BannerView(look: look, title: style.displayText,
+                                            reasons: "Screen shared by zoom.us · Mic on: Microsoft Teams", apps: "Ardia",
+                                            lit: [.screen, .mic], big: true, flash: false, color: style.color.swiftUI,
+                                            close: {}, dismiss: {})
+                    let host = NSHostingView(rootView: banner.padding(28).background(SnapshotDesktop()))
+                    let w = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
+                                     backing: .buffered, defer: false)
+                    w.appearance = NSAppearance(named: appearance)
+                    w.contentView = host
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+                    save(host, "banner-\(look.rawValue)-\(level)-\(appearance == .aqua ? "light" : "dark")")
+                }
+            }
+        }
         exit(0)
+    }
+}
+
+/// A stand-in desktop behind the snapshot banners.
+private struct SnapshotDesktop: View {
+    var body: some View {
+        LinearGradient(colors: [Color(red: 0.16, green: 0.35, blue: 0.62), Color(red: 0.45, green: 0.32, blue: 0.62),
+                                Color(red: 0.85, green: 0.52, blue: 0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
