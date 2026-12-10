@@ -155,19 +155,27 @@ extension BannerView {
                     .font(.system(size: 12)).multilineTextAlignment(.center).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(spacing: 8) {
-                Button("Close Windows", action: close)
-                    .buttonStyle(FlatButtonStyle(prominent: true, accent: color, size: 13, fullWidth: true))
-                Button("Dismiss", action: dismiss)
-                    .buttonStyle(FlatButtonStyle(prominent: false, accent: color, size: 13, fullWidth: true))
-            }
-            .padding(.top, 6)
+            Button("Close Windows", action: close)
+                .buttonStyle(FlatButtonStyle(prominent: true, accent: color, size: 13, fullWidth: true))
+                .padding(.top, 6)
         }
         .padding(18)
         .frame(width: 290)
         .background(Glass(radius: 20))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+        // Dismiss is an ✕ in the corner, like a macOS notification's close button.
+        .overlay(alignment: .topLeading) {
+            Button(action: dismiss) {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(Color.primary.opacity(0.08)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+            .padding(10)
+        }
     }
 }
 

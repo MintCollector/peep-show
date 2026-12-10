@@ -48,7 +48,7 @@ alert) and wants each as an option.
 - **Content in each look:**
   - Card: icon, headline with dot, reasons line, apps line, icons, both buttons.
   - Capsule: dot, headline, icons, both buttons. No reasons or apps line: no room.
-  - Alert: icon, headline, icons, reasons, apps, stacked buttons.
+  - Alert: icon, headline, icons, reasons, apps, Close Windows; Dismiss is an ✕ in the top-left corner.
   - Bold: as today.
 - **Settings:** a Look picker at the top of each level, and the preview draws the chosen look.
 - **Snapshots:** `make snapshots` renders every look.
