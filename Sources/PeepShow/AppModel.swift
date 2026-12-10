@@ -107,11 +107,13 @@ final class AppModel: ObservableObject {
         scanner?.closeAll()
     }
 
-    /// The banner's Close Windows button. The test banner's closes nothing. The rescan that follows
-    /// hides the banner once no private window is left.
+    /// The banner's Close Windows button: closes them, then dismisses the banner, which could
+    /// otherwise cover a browser's "close these tabs?" prompt. A window that stays open after that
+    /// doesn't bring it back; a new one does.
     private func closeFromBanner() {
         guard !testShowing else { return }
         closeAllPrivateWindows()
+        dismiss()
     }
 
     private func updateHotKey() {

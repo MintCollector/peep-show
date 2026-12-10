@@ -39,7 +39,9 @@ final class WarningBanner {
         let frame = Self.frame(on: screen, size: style.size, position: style.position)
         let view = BannerView(title: style.displayText, reasons: content.reasons, apps: content.apps, lit: content.lit,
                               big: style.size != .medium, flash: style.flash, color: style.color.swiftUI,
-                              close: { [weak self] in self?.onClose() },
+                              // Decided by what's drawn, not the clock: the test banner's button
+                              // closes nothing even if its time runs out mid-click.
+                              close: content == .test ? {} : { [weak self] in self?.onClose() },
                               dismiss: { [weak self] in self?.onDismiss() })
         let p = panel ?? Self.makePanel()
         p.contentView = NSHostingView(rootView: view)
