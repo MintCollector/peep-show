@@ -63,7 +63,7 @@ final class WarningBanner {
     }
 }
 
-private struct BannerView: View {
+struct BannerView: View {
     let title: String
     let reasons: String
     let apps: String
@@ -75,8 +75,10 @@ private struct BannerView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: big ? 44 : 28, weight: .bold))
+            // Peep Show's own face, not a warning sign: harmless if a share ever shows it.
+            Image(nsImage: IconArt.appIconImage(size: big ? 84 : 54))
+                .frame(width: big ? 84 : 54, height: big ? 84 : 54)
+                .padding(big ? -8 : -5)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.system(size: big ? 30 : 18, weight: .heavy))
                 if !reasons.isEmpty { Text(reasons).font(.system(size: big ? 17 : 13, weight: .semibold)) }

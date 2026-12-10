@@ -200,7 +200,7 @@ private struct StylePreview: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(style.color.swiftUI)
                     .overlay(HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
+                        Image(nsImage: IconArt.appIconImage(size: style.size == .medium ? 20 : 26))
                         Text(style.displayText).fontWeight(.heavy).lineLimit(1)
                     }.font(.system(size: style.size == .medium ? 10 : 13)).foregroundStyle(.white))
                     .frame(width: w, height: h)

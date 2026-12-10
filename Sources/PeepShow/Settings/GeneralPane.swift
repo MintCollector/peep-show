@@ -11,7 +11,7 @@ struct GeneralPane: View {
 
             Card {
                 HStack(spacing: Theme.Space.m) {
-                    Image(nsImage: IconArt.appIconImage(size: 42)).frame(width: 42, height: 42).padding(-4)
+                    IconTile(symbol: "hand.raised.fill", tint: .blue, size: 34)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Accessibility").font(.headline)
                         Text("Lets Peep Show read browser window titles. Nothing is stored or sent.")
