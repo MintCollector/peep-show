@@ -52,7 +52,7 @@ private func output(_ level: Level, _ route: AudioRoute, _ s: Snapshot, haptic: 
 private func place(_ s: Snapshot, leaky: [String] = [], displays: [UInt32] = [1, 3]) -> BannerPlacement {
     var settings = Settings.defaults
     settings.leakyApps = leaky
-    return BannerPlacement.place(decision: decide(s), snapshot: s, settings: settings, activeDisplays: displays, mainDisplay: 3)
+    return BannerPlacement.place(windowDisplay: decide(s).privateWindows.first?.displayID, snapshot: s, settings: settings, activeDisplays: displays, mainDisplay: 3)
 }
 
 @Test func bannerGoesWhereThePrivateWindowIs() {

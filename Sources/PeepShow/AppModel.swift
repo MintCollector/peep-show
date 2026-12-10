@@ -13,6 +13,7 @@ private let log = Logger(subsystem: "com.jedwards.peepshow", category: "state")
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var snapshot: Snapshot = .empty
+    /// What the rules decided. The test banner is shown over it, never mixed in.
     @Published private(set) var decision: Decision = .quiet
     @Published private(set) var settings: Settings
     @Published private(set) var accessibilityGranted = AccessibilityPermission.isGranted
@@ -21,25 +22,20 @@ final class AppModel: ObservableObject {
     let store: SettingsStore
     private var engine = WarningEngine()
     private let banner = WarningBanner()
-    /// When the camera came on; nil while it's off.
-    private var cameraSince: Date?
-    /// What the rules decided, before any test banner is laid over it.
-    private var real: Decision = .quiet
-    private var realShownSince: Date?
-    private var escalationTimer: Timer?
-    private let hotKey = HotKey()
-    private var mic: [LiveSensor] = []
-    private var screen = ScreenShareState()
-    private var vnc = false
-    private var privateWindows: [PrivateWindow] = []
+    private var inputs = SensorInputs()
     private var route: AudioRoute = .unknown
-    private var monitors: [AnyObject] = []
-    private var scanner: PrivateWindowScanner?
-    private var pollTimer: Timer?
-    private var pauseTimer: Timer?
-    private var screenMonitor: ScreenShareMonitor?
+    /// When the current warning appeared or last got louder, for escalation.
+    private var shownSince: Date?
     private var test: (level: Level, until: Date)?
     private var testShowing: Bool { (test?.until ?? .distantPast) > Date() }
+    private let hotKey = HotKey()
+    private var monitors: [AnyObject] = []
+    private var screenMonitor: ScreenShareMonitor?
+    private var scanner: PrivateWindowScanner?
+    private var pollTimer: Timer?
+    /// The one wake-up for anything that changes with time alone: a camera's wait, a pause,
+    /// the test banner, an escalation.
+    private var wakeTimer: Timer?
     /// Called when the banner can't be shown safely and the menu should open instead.
     var openMenu: () -> Void = {}
 
@@ -50,13 +46,13 @@ final class AppModel: ObservableObject {
     }
 
     func start() {
-        let cam = CameraMonitor { [weak self] on in onMain(self) { $0.cameraChanged(on) } }
-        let mic = MicMonitor { [weak self] live in onMain(self) { $0.mic = live; $0.refresh() } }
-        let scr = ScreenShareMonitor { [weak self] s in onMain(self) { $0.screen = s; $0.refresh() } }
-        let vnc = VNCMonitor { [weak self] on in onMain(self) { $0.vnc = on; $0.refresh() } }
+        let cam = CameraMonitor { [weak self] on in onMain(self) { $0.inputs.cameraSince = on ? Date() : nil; $0.refresh() } }
+        let mic = MicMonitor { [weak self] live in onMain(self) { $0.inputs.mic = live; $0.refresh() } }
+        let scr = ScreenShareMonitor { [weak self] s in onMain(self) { $0.inputs.screen = s; $0.refresh() } }
+        let vnc = VNCMonitor { [weak self] on in onMain(self) { $0.inputs.vnc = on; $0.refresh() } }
         let route = AudioRouteMonitor { [weak self] r in onMain(self) { $0.route = r } }
         let scanner = PrivateWindowScanner(settings: settings) { [weak self] w in
-            onMain(self) { $0.privateWindows = w; $0.refresh() }
+            onMain(self) { $0.inputs.privateWindows = w; $0.refresh() }
         }
         monitors = [cam, mic, vnc, route]
         screenMonitor = scr
@@ -65,8 +61,8 @@ final class AppModel: ObservableObject {
         scanner.start()
         if !accessibilityGranted { AccessibilityPermission.request() }
         syncLoginItem()
-        schedulePauseEnd()
         updateHotKey()
+        refresh()
         // Accessibility can be granted or revoked at any time; notice both without a relaunch.
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             onMain(self) { $0.checkAccessibility() }
@@ -82,7 +78,7 @@ final class AppModel: ObservableObject {
             scanner?.resetObservers()
             scanner?.rescan()
         } else {
-            privateWindows = []
+            inputs.privateWindows = []
             Self.notify(title: "Peep Show can’t see browser windows",
                         body: "Accessibility was turned off. Allow it again in System Settings > Privacy & Security.")
         }
@@ -100,19 +96,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func cameraChanged(_ on: Bool) {
-        cameraSince = on ? Date() : nil
-        refresh()
-        // An unnamed camera waits for its app's name; re-check once the wait is over.
-        if on, !settings.ignoredApps.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + CameraSensor.grace + 0.1) { [weak self] in self?.refresh() }
-        }
-    }
-
     /// Closes every private window now (the panic hotkey).
     func closeAllPrivateWindows() {
-        scanner?.rescan()
-        scanner?.close(privateWindows)
+        scanner?.closeAll()
     }
 
     private func updateHotKey() {
@@ -145,24 +131,11 @@ final class AppModel: ObservableObject {
         store.settings = s
         settings = s
         scanner?.settings = s
-        if s.pausedUntil != old.pausedUntil { schedulePauseEnd() }
         if s.panicHotkey != old.panicHotkey { updateHotKey() }
         refresh()
     }
 
     func stop() { screenMonitor?.stop() }
-
-    /// Nothing else changes when a pause runs out, so wake up then and re-check.
-    private func schedulePauseEnd() {
-        pauseTimer?.invalidate()
-        pauseTimer = nil
-        guard let end = settings.pauseEnd(now: Date()) else { return }
-        let t = Timer(fire: end.addingTimeInterval(0.5), interval: 0, repeats: false) { [weak self] _ in
-            onMain(self) { $0.refresh() }
-        }
-        RunLoop.main.add(t, forMode: .common)
-        pauseTimer = t
-    }
 
     /// Registers or removes the login item to match the setting.
     func setStartAtLogin(_ on: Bool) {
@@ -195,59 +168,47 @@ final class AppModel: ObservableObject {
         test = (level, Date().addingTimeInterval(5))
         refresh()
         alert(level)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.1) { [weak self] in self?.refresh() }
     }
 
     private func refresh() {
-        var live: [LiveSensor] = []
-        let dots = screen.attributions
-        live += CameraSensor.live(on: cameraSince != nil, since: cameraSince, attributions: dots,
-                                  ignoredApps: settings.ignoredApps, now: Date())
-        live += mic
-        live += dots.filter { $0.sensor == .screen }.map { LiveSensor(sensor: .screen, app: $0.app) }
-        if vnc { live.append(LiveSensor(sensor: .vnc, app: nil)) }
-
+        let now = Date()
         let old = snapshot
-        let new = Snapshot(live: live, privateWindows: privateWindows, shareFilter: screen.shareFilter,
-                           shareAudio: screen.shareAudio, screenDetectionDegraded: screen.degraded)
+        let new = inputs.snapshot(settings: settings, now: now)
         // Assign only on change: every @Published write redraws the menu bar icon and Settings.
         if new != old { snapshot = new }
-        let realNext = engine.evaluate(snapshot, settings: settings, now: Date())
-        var next = realNext
-        if let test, testShowing {
-            next = Decision(level: test.level, reasons: [LiveSensor(sensor: .screen, app: "Test")],
-                            privateWindows: [PrivateWindow(bundleID: "test", appName: "Test", windowKey: "test", displayID: nil)])
-        }
+        let next = engine.evaluate(snapshot, settings: settings, now: now)
         let previous = decision
+        if next != previous { decision = next }
         // Something just went live: look for private windows now, not at the next poll.
         if old.live.isEmpty && !snapshot.live.isEmpty { scanner?.scheduleRescan() }
         if next.level != previous.level || snapshot.live.count != old.live.count {
             log.debug("level=\(String(describing: next.level), privacy: .public) live=\(self.snapshot.live.count, privacy: .public) private=\(self.snapshot.privateWindows.count, privacy: .public) ax=\(self.accessibilityGranted, privacy: .public)")
         }
-        if next != previous { decision = next }
+        trackEscalation(previous: previous, now: now)
+        showBanner()
+        act(next, previous: previous)
         pollWhileLive()
-        let previousReal = real
-        real = realNext
-        trackEscalation(previous: previousReal)
-        show(next)
-        act(realNext, previous: previousReal)
+        scheduleWake(now: now)
     }
 
-    private func show(_ d: Decision) {
-        guard d.level > .none else {
-            banner.hide()
-            return
-        }
-        let placement = placement(for: d)
-        if case .menuOnly = placement {
-            banner.hide()
+    private func showBanner() {
+        if let test, testShowing {
+            show(.test, level: test.level, windowDisplay: nil)
+        } else if decision.level > .none {
+            show(BannerContent(decision), level: decision.level, windowDisplay: decision.privateWindows.first?.displayID)
         } else {
-            banner.show(d, placement: placement, style: settings.style(for: d.level))
+            banner.hide()
         }
     }
 
-    private func placement(for d: Decision) -> BannerPlacement {
-        BannerPlacement.place(decision: d, snapshot: snapshot, settings: settings,
+    private func show(_ content: BannerContent, level: Level, windowDisplay: UInt32?) {
+        let placement = placement(windowDisplay: windowDisplay)
+        guard case .display = placement else { return banner.hide() }
+        banner.show(content, placement: placement, style: settings.style(for: level))
+    }
+
+    private func placement(windowDisplay: UInt32?) -> BannerPlacement {
+        BannerPlacement.place(windowDisplay: windowDisplay, snapshot: snapshot, settings: settings,
                               activeDisplays: NSScreen.screens.compactMap(\.displayID), mainDisplay: CGMainDisplayID())
     }
 
@@ -256,35 +217,31 @@ final class AppModel: ObservableObject {
         Alerts.fire(output, soundName: settings.soundName)
     }
 
-    /// Starts the escalation clock when a real warning appears or gets louder; stops it when quiet.
-    private func trackEscalation(previous: Decision) {
-        if real.level == .none {
-            realShownSince = nil
-        } else if previous.level < real.level {
-            realShownSince = Date()
+    /// Starts the escalation clock when a warning appears or gets louder, stops it when quiet, and
+    /// runs the escalation once it's due.
+    private func trackEscalation(previous: Decision, now: Date) {
+        if decision.level == .none {
+            shownSince = nil
+        } else if previous.level < decision.level {
+            shownSince = now
         }
-        scheduleEscalation()
+        let style = settings.style(for: decision.level)
+        guard let action = Escalation.due(shownSince: shownSince, now: now, style: style) else { return }
+        perform(action, on: decision.privateWindows)
+        shownSince = now // try again later if the window survives
     }
 
-    /// One wake-up for when the current warning's escalation falls due, if it has one.
-    private func scheduleEscalation() {
-        escalationTimer?.invalidate()
-        escalationTimer = nil
-        let style = settings.style(for: real.level)
-        guard real.level > .none, style.escalation != .none, let since = realShownSince else { return }
-        let t = Timer(fire: since.addingTimeInterval(TimeInterval(style.escalateAfter)), interval: 0, repeats: false) { [weak self] _ in
-            onMain(self) { $0.escalateIfDue() }
-        }
+    /// Wakes up at the next moment the answer can change with no new input.
+    private func scheduleWake(now: Date) {
+        wakeTimer?.invalidate()
+        wakeTimer = nil
+        let style = settings.style(for: decision.level)
+        let times = [inputs.nextChange(settings: settings, now: now), test?.until,
+                     decision.level > .none ? Escalation.dueAt(shownSince: shownSince, style: style) : nil]
+        guard let at = times.compactMap({ $0 }).filter({ $0 > now }).min() else { return }
+        let t = Timer(fire: at, interval: 0, repeats: false) { [weak self] _ in onMain(self) { $0.refresh() } }
         RunLoop.main.add(t, forMode: .common)
-        escalationTimer = t
-    }
-
-    private func escalateIfDue() {
-        if let action = Escalation.due(shownSince: realShownSince, now: Date(), style: settings.style(for: real.level)) {
-            perform(action, on: real.privateWindows)
-            realShownSince = Date() // try again later if the window survives
-        }
-        scheduleEscalation()
+        wakeTimer = t
     }
 
     private func perform(_ action: PrivateWindowAction, on windows: [PrivateWindow]) {
@@ -297,17 +254,12 @@ final class AppModel: ObservableObject {
 
     /// Alerts and actions for real warnings only, once per new situation.
     private func act(_ d: Decision, previous: Decision) {
-        guard d.level > .none else { return }
-        // Alert once per new situation, not on every refresh.
-        let isNew = previous.level < d.level || !Set(d.reasons).isSubset(of: Set(previous.reasons))
-            || !Set(d.privateWindows).isSubset(of: Set(previous.privateWindows))
-        guard isNew else { return }
+        guard d.level > .none, d.isNew(since: previous) else { return }
         if let plan = PrivateWindowActions.plan(decision: d, previous: previous, settings: settings) {
             perform(plan.action, on: plan.windows)
         }
         alert(d.level)
-        if case .menuOnly = placement(for: d) {
-            Alerts.fire(.haptic, soundName: settings.soundName)
+        if case .menuOnly = placement(windowDisplay: d.privateWindows.first?.displayID) {
             // The menu runs its own tracking loop; don't run it inside refresh().
             DispatchQueue.main.async { [weak self] in self?.openMenu() }
         }

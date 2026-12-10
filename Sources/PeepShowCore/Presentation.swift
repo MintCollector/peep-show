@@ -31,7 +31,8 @@ public enum AlertOutputChooser {
 public enum BannerPlacement: Equatable, Sendable {
     case display(UInt32), menuOnly
 
-    public static func place(decision: Decision, snapshot: Snapshot, settings: Settings,
+    /// `windowDisplay`: the display of the first private window, where the banner goes when it can.
+    public static func place(windowDisplay: UInt32?, snapshot: Snapshot, settings: Settings,
                              activeDisplays: [UInt32], mainDisplay: UInt32) -> BannerPlacement {
         let leaky = snapshot.live.contains { live in
             switch live.sensor {
@@ -45,7 +46,7 @@ public enum BannerPlacement: Equatable, Sendable {
                   let other = activeDisplays.first(where: { $0 != shared }) else { return .menuOnly }
             return .display(other)
         }
-        if let d = decision.privateWindows.first?.displayID, activeDisplays.contains(d) { return .display(d) }
+        if let d = windowDisplay, activeDisplays.contains(d) { return .display(d) }
         return .display(mainDisplay)
     }
 }

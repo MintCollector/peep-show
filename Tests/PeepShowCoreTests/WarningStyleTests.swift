@@ -88,12 +88,9 @@ private let fullDecision = Decision(level: .full, reasons: [zoomShare], privateW
     #expect(PrivateWindowActions.plan(decision: fullDecision, previous: fullDecision, settings: fullWith(.closeWindows)) == nil)
 }
 
-@Test func actionSkipsOtherLevelsAndTheTestWarning() {
+@Test func actionSkipsOtherLevels() {
     let gentle = Decision(level: .gentle, reasons: [teamsMic], privateWindows: [safariPrivate])
     #expect(PrivateWindowActions.plan(decision: gentle, previous: .quiet, settings: fullWith(.quitApp)) == nil)
-    let test = Decision(level: .full, reasons: [zoomShare],
-                        privateWindows: [PrivateWindow(bundleID: "test", appName: "Test", windowKey: "test", displayID: nil)])
-    #expect(PrivateWindowActions.plan(decision: test, previous: .quiet, settings: fullWith(.quitApp)) == nil)
 }
 
 @Test func stylesSavedBeforeActionsExistedHaveNoAction() throws {

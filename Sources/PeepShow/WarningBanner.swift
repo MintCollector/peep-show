@@ -2,21 +2,38 @@ import AppKit
 import PeepShowCore
 import SwiftUI
 
+/// The banner's two lines under the headline.
+struct BannerContent: Equatable {
+    let reasons: String
+    let apps: String
+
+    init(reasons: String, apps: String) {
+        self.reasons = reasons
+        self.apps = apps
+    }
+
+    init(_ d: Decision) {
+        self.init(reasons: Describe.reasons(d), apps: Describe.windows(d))
+    }
+
+    static let test = BannerContent(reasons: "Test warning", apps: "Only you can see this")
+}
+
 /// The warning banner, styled per level. Its window is kept out of screen shares and recordings.
 @MainActor
 final class WarningBanner {
     private var panel: NSPanel?
     private var raiseTimer: Timer?
     /// What's on screen now, so an unchanged refresh doesn't rebuild the view (and restart its flash).
-    private var shown: (decision: Decision, placement: BannerPlacement, style: WarningStyle)?
+    private var shown: (content: BannerContent, placement: BannerPlacement, style: WarningStyle)?
     var onDismiss: () -> Void = {}
 
-    func show(_ d: Decision, placement: BannerPlacement, style: WarningStyle) {
-        if let shown, shown.decision == d, shown.placement == placement, shown.style == style { return }
+    func show(_ content: BannerContent, placement: BannerPlacement, style: WarningStyle) {
+        if let shown, shown.content == content, shown.placement == placement, shown.style == style { return }
         guard case let .display(id) = placement,
               let screen = NSScreen.screens.first(where: { $0.displayID == id }) ?? NSScreen.main else { return }
         let frame = Self.frame(on: screen, size: style.size, position: style.position)
-        let view = BannerView(title: style.displayText, reasons: Describe.reasons(d), apps: Describe.windows(d),
+        let view = BannerView(title: style.displayText, reasons: content.reasons, apps: content.apps,
                               big: style.size != .medium, flash: style.flash, color: style.color.swiftUI,
                               dismiss: { [weak self] in self?.onDismiss() })
         let p = panel ?? Self.makePanel()
@@ -24,7 +41,7 @@ final class WarningBanner {
         p.setFrame(frame, display: true)
         p.orderFrontRegardless()
         panel = p
-        shown = (d, placement, style)
+        shown = (content, placement, style)
         // Something else at the same level can still cover it: re-raise every second.
         if raiseTimer == nil {
             raiseTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak p] _ in

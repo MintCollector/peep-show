@@ -13,6 +13,13 @@ public struct Decision: Equatable, Sendable {
     }
 
     public static let quiet = Decision(level: .none, reasons: [], privateWindows: [])
+
+    /// Louder than `previous`, or a sensor or window it didn't have. A window that only moved to
+    /// another display is the same window.
+    public func isNew(since previous: Decision) -> Bool {
+        previous.level < level || !Set(reasons).isSubset(of: Set(previous.reasons))
+            || !Set(privateWindows.map(\.identity)).isSubset(of: Set(previous.privateWindows.map(\.identity)))
+    }
 }
 
 /// Decides how loud the warning is. Warns when a private window is open and any counting
@@ -54,8 +61,8 @@ public struct WarningEngine {
     }
 }
 
-/// Which private windows to close or quit for a warning: only the level's chosen action, only
-/// windows not already acted on in the previous decision, and never for the test warning.
+/// Which private windows to close or quit for a warning: only the level's chosen action, and only
+/// windows not already acted on in the previous decision.
 public enum PrivateWindowActions {
     public struct Plan: Equatable, Sendable {
         public let action: PrivateWindowAction
@@ -67,7 +74,7 @@ public enum PrivateWindowActions {
         let action = settings.style(for: decision.level).action
         guard action != .none else { return nil }
         let before = Set(previous.privateWindows.map(\.identity))
-        let windows = decision.privateWindows.filter { $0.bundleID != "test" && !before.contains($0.identity) }
+        let windows = decision.privateWindows.filter { !before.contains($0.identity) }
         return windows.isEmpty ? nil : Plan(action: action, windows: windows)
     }
 }
@@ -75,9 +82,14 @@ public enum PrivateWindowActions {
 /// A warning left showing too long gets its level's escalation action.
 public enum Escalation {
     public static func due(shownSince: Date?, now: Date, style: WarningStyle) -> PrivateWindowAction? {
-        guard style.escalation != .none, let since = shownSince,
-              now.timeIntervalSince(since) >= TimeInterval(style.escalateAfter) else { return nil }
+        guard let at = dueAt(shownSince: shownSince, style: style), now >= at else { return nil }
         return style.escalation
+    }
+
+    /// When the escalation falls due, or nil when the style has none or nothing is showing.
+    public static func dueAt(shownSince: Date?, style: WarningStyle) -> Date? {
+        guard style.escalation != .none, let since = shownSince else { return nil }
+        return since.addingTimeInterval(TimeInterval(style.escalateAfter))
     }
 }
 
@@ -92,7 +104,13 @@ public enum CameraSensor {
         guard on else { return [] }
         let apps = attributions.filter { $0.sensor == .camera }.map(\.app)
         if !apps.isEmpty { return apps.map { LiveSensor(sensor: .camera, app: $0) } }
-        if !ignoredApps.isEmpty, let since, now.timeIntervalSince(since) < grace { return [] }
+        if let end = graceEnd(since: since, attributions: attributions, ignoredApps: ignoredApps), now < end { return [] }
         return [LiveSensor(sensor: .camera, app: nil)]
+    }
+
+    /// When an unnamed camera stops waiting for its app's name; nil when it isn't waiting.
+    public static func graceEnd(since: Date?, attributions: [Attribution], ignoredApps: [String]) -> Date? {
+        guard let since, !ignoredApps.isEmpty, !attributions.contains(where: { $0.sensor == .camera }) else { return nil }
+        return since.addingTimeInterval(grace)
     }
 }
