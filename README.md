@@ -27,7 +27,7 @@ Everything is event-driven, so there's no polling loop eating your battery. Two 
 - **A banner hidden from capture.** It's drawn with `NSWindow.sharingType = .none` at the highest window level an app can use. Zoom, Meet, QuickTime and screenshots all miss it.
 - **Two warning levels.** *Full alarm* and *Gentle* each get their own colour, size, position, text, flash and sound. Each trigger picks the level it uses.
 - **Safe wording.** The default text is "Heads up: you're live", so it says nothing awkward even if it somehow got seen.
-- **Optional actions.** When a warning fires, Peep Show can hide and mute the private window, close it, or kill the browser outright. The banner has Hide and Close Windows buttons too. It can also wait and do this only if you ignore the warning for a set number of seconds.
+- **Optional actions.** When a warning fires, Peep Show can hide and mute the private window, close it, or kill the browser outright. The banner has Hide and Close Windows buttons too. Dismiss asks for how long: 5 minutes, or until next time. It can also wait and do this only if you ignore the warning for a set number of seconds.
 - **Panic shortcut.** ⌃⌥⌘P closes every private window from any app. Change it in Settings > General.
 - **Sound only where it's safe.** It plays a sound only through headphones (never speakers a call's mic could pick up), and never while a share might be carrying your computer's sound. Otherwise it buzzes the trackpad.
 - **A neutral menu bar icon.** While you're sharing, the menu bar eyes always look idle, and the menu never says "private".

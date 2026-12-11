@@ -29,7 +29,7 @@ final class WarningBanner {
     private var raiseTimer: Timer?
     /// What's on screen now, so an unchanged refresh doesn't rebuild the view (and restart its flash).
     private var shown: (content: BannerContent, placement: BannerPlacement, style: WarningStyle, look: BannerLook)?
-    var onDismiss: () -> Void = {}
+    var onDismiss: (DismissChoice) -> Void = { _ in }
     var onClose: () -> Void = {}
     var onHide: () -> Void = {}
 
@@ -43,7 +43,7 @@ final class WarningBanner {
                               // closes nothing even if its time runs out mid-click.
                               close: content == .test ? {} : { [weak self] in self?.onClose() },
                               hide: content == .test ? {} : { [weak self] in self?.onHide() },
-                              dismiss: { [weak self] in self?.onDismiss() })
+                              dismiss: { [weak self] in self?.onDismiss($0) })
         let p = panel ?? Self.makePanel()
         let host = NSHostingView(rootView: view)
         p.contentView = host
@@ -121,7 +121,10 @@ struct BannerView: View {
     let color: Color
     let close: () -> Void
     let hide: () -> Void
-    let dismiss: () -> Void
+    let dismiss: (DismissChoice) -> Void
+    /// Dismiss was clicked: the buttons become the two ways to dismiss. Drawn in the banner, not
+    /// as a pop-up menu, which a screen share would show and the banner would cover.
+    @State var choosingDismiss = false
 
     var body: some View {
         switch look {
@@ -129,6 +132,15 @@ struct BannerView: View {
         case .capsule: capsule
         case .alert: alert
         case .bold: bold
+        }
+    }
+
+    /// Back, then each way to dismiss.
+    @ViewBuilder func dismissChoices(_ style: some ButtonStyle) -> some View {
+        Button { choosingDismiss = false } label: { Image(systemName: "chevron.left") }
+            .buttonStyle(style).accessibilityLabel("Back")
+        ForEach(DismissChoice.allCases, id: \.self) { choice in
+            Button(choice.shortTitle) { dismiss(choice) }.buttonStyle(style)
         }
     }
 
@@ -152,9 +164,13 @@ struct BannerView: View {
             let buttons = big ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 6))
             buttons {
                 // Never says "private": the banner gives nothing away if it's ever seen.
-                Button("Close Windows", action: close).buttonStyle(BannerButtonStyle(big: big, prominent: true, color: color))
-                Button("Hide", action: hide).buttonStyle(BannerButtonStyle(big: big, prominent: false, color: color))
-                Button("Dismiss", action: dismiss).buttonStyle(BannerButtonStyle(big: big, prominent: false, color: color))
+                if choosingDismiss {
+                    dismissChoices(BannerButtonStyle(big: big, prominent: false, color: color))
+                } else {
+                    Button("Close Windows", action: close).buttonStyle(BannerButtonStyle(big: big, prominent: true, color: color))
+                    Button("Hide", action: hide).buttonStyle(BannerButtonStyle(big: big, prominent: false, color: color))
+                    Button("Dismiss") { choosingDismiss = true }.buttonStyle(BannerButtonStyle(big: big, prominent: false, color: color))
+                }
             }
             .fixedSize()
         }
@@ -164,6 +180,13 @@ struct BannerView: View {
         .background(RoundedRectangle(cornerRadius: 18).fill(color))
         .flashing(flash)
     }
+}
+
+extension DismissChoice {
+    /// On its own, e.g. in the menu. Never says "private": the menu may be seen.
+    var title: String { self == .fiveMinutes ? "Dismiss for 5 Minutes" : "Dismiss Until Next Time" }
+    /// Once Dismiss has been clicked.
+    var shortTitle: String { self == .fiveMinutes ? "For 5 Minutes" : "Until Next Time" }
 }
 
 /// One trigger's icon. Live: a white disc with the icon in the banner's colour. Off: a faint

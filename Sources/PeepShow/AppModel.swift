@@ -39,7 +39,7 @@ final class AppModel: ObservableObject {
     private var scanner: PrivateWindowScanner?
     private var pollTimer: Timer?
     /// The one wake-up for anything that changes with time alone: a camera's wait, a pause,
-    /// the test banner, an escalation.
+    /// the test banner, an escalation, a five-minute dismissal.
     private var wakeTimer: Timer?
     /// Called when the banner can't be shown safely and the menu should open instead.
     var openMenu: () -> Void = {}
@@ -47,7 +47,7 @@ final class AppModel: ObservableObject {
     init(store: SettingsStore = SettingsStore()) {
         self.store = store
         self.settings = store.settings
-        banner.onDismiss = { [weak self] in self?.dismiss() }
+        banner.onDismiss = { [weak self] in self?.dismiss($0) }
         banner.onClose = { [weak self] in self?.closeFromBanner() }
         banner.onHide = { [weak self] in self?.hideFromBanner() }
     }
@@ -179,12 +179,12 @@ final class AppModel: ObservableObject {
         if settings.startAtLogin != on { update { $0.startAtLogin = on } }
     }
 
-    func dismiss() {
+    func dismiss(_ choice: DismissChoice = .untilNextTime) {
         // Dismissing the test banner ends the test only; a real warning beneath stays.
         if testShowing {
             test = nil
         } else {
-            engine.dismiss()
+            engine.dismiss(until: choice.until(from: Date()))
         }
         refresh()
     }
@@ -265,7 +265,7 @@ final class AppModel: ObservableObject {
         wakeTimer?.invalidate()
         wakeTimer = nil
         let style = settings.style(for: decision.level)
-        let times = [inputs.nextChange(settings: settings, now: now), test?.until,
+        let times = [inputs.nextChange(settings: settings, now: now), test?.until, engine.dismissedUntil,
                      decision.level > .none ? Escalation.dueAt(shownSince: shownSince, style: style) : nil]
         guard let at = times.compactMap({ $0 }).filter({ $0 > now }).min() else { return }
         let t = Timer(fire: at, interval: 0, repeats: false) { [weak self] _ in onMain(self) { $0.refresh() } }

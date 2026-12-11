@@ -110,15 +110,19 @@ extension BannerView {
                 HStack(spacing: 8) {
                     TriggerIcons(lit: lit, size: 13, on: color, off: Color.secondary.opacity(0.45))
                     Spacer(minLength: 8)
-                    Button("Dismiss", action: dismiss).buttonStyle(FlatButtonStyle(prominent: false, accent: color))
-                    Button("Hide", action: hide).buttonStyle(FlatButtonStyle(prominent: false, accent: color))
-                    Button("Close Windows", action: close).buttonStyle(FlatButtonStyle(prominent: true, accent: color))
+                    if choosingDismiss {
+                        dismissChoices(FlatButtonStyle(prominent: false, accent: color))
+                    } else {
+                        Button("Dismiss") { choosingDismiss = true }.buttonStyle(FlatButtonStyle(prominent: false, accent: color))
+                        Button("Hide", action: hide).buttonStyle(FlatButtonStyle(prominent: false, accent: color))
+                        Button("Close Windows", action: close).buttonStyle(FlatButtonStyle(prominent: true, accent: color))
+                    }
                 }
                 .padding(.top, 2)
             }
         }
         .padding(14)
-        .frame(width: 460)
+        .frame(width: 490)
         .background(Glass(radius: 18))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
@@ -132,12 +136,16 @@ extension BannerView {
                 .layoutPriority(-1)
             TriggerIcons(lit: lit, size: 13, on: .white, off: .white.opacity(0.28)).fixedSize()
             Spacer(minLength: 8)
-            Button("Close Windows", action: close)
-                .buttonStyle(FlatButtonStyle(prominent: true, accent: color, capsule: true, onDark: true)).fixedSize()
-            Button("Hide", action: hide)
-                .buttonStyle(FlatButtonStyle(prominent: false, accent: color, capsule: true, onDark: true)).fixedSize()
-            Button("Dismiss", action: dismiss)
-                .buttonStyle(FlatButtonStyle(prominent: false, accent: color, capsule: true, onDark: true)).fixedSize()
+            if choosingDismiss {
+                dismissChoices(FlatButtonStyle(prominent: false, accent: color, capsule: true, onDark: true)).fixedSize()
+            } else {
+                Button("Close Windows", action: close)
+                    .buttonStyle(FlatButtonStyle(prominent: true, accent: color, capsule: true, onDark: true)).fixedSize()
+                Button("Hide", action: hide)
+                    .buttonStyle(FlatButtonStyle(prominent: false, accent: color, capsule: true, onDark: true)).fixedSize()
+                Button("Dismiss") { choosingDismiss = true }
+                    .buttonStyle(FlatButtonStyle(prominent: false, accent: color, capsule: true, onDark: true)).fixedSize()
+            }
         }
         .padding(.leading, 18).padding(.trailing, 8)
         .frame(width: 630, height: 46)
@@ -158,27 +166,37 @@ extension BannerView {
                     .font(.system(size: 12)).multilineTextAlignment(.center).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button("Close Windows", action: close)
-                .buttonStyle(FlatButtonStyle(prominent: true, accent: color, size: 13, fullWidth: true))
-                .padding(.top, 6)
-            Button("Hide", action: hide)
-                .buttonStyle(FlatButtonStyle(prominent: false, accent: color, size: 13, fullWidth: true))
+            // Two buttons either way, so the alert keeps its size.
+            VStack(spacing: 10) {
+                if choosingDismiss {
+                    ForEach(DismissChoice.allCases, id: \.self) { choice in
+                        Button(choice.title) { dismiss(choice) }
+                            .buttonStyle(FlatButtonStyle(prominent: false, accent: color, size: 13, fullWidth: true))
+                    }
+                } else {
+                    Button("Close Windows", action: close)
+                        .buttonStyle(FlatButtonStyle(prominent: true, accent: color, size: 13, fullWidth: true))
+                    Button("Hide", action: hide)
+                        .buttonStyle(FlatButtonStyle(prominent: false, accent: color, size: 13, fullWidth: true))
+                }
+            }
+            .padding(.top, 6)
         }
         .padding(18)
         .frame(width: 290)
         .background(Glass(radius: 20))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
-        // Dismiss is an ✕ in the corner, like a macOS notification's close button.
+        // Dismiss is an ✕ in the corner, like a macOS notification's close button. Then it goes back.
         .overlay(alignment: .topLeading) {
-            Button(action: dismiss) {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
+            Button { choosingDismiss.toggle() } label: {
+                Image(systemName: choosingDismiss ? "chevron.left" : "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(Color.primary.opacity(0.08)))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
+            .accessibilityLabel(choosingDismiss ? "Back" : "Dismiss")
             .padding(10)
         }
     }

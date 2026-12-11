@@ -60,7 +60,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
                 menu.addItem(action(preset.menuTitle) { [model] in model.pause(until: preset.until(from: Date())) })
             }
         }
-        if model.decision.level > .none { menu.addItem(action(sharing ? "Dismiss" : "Dismiss Warning") { [model] in model.dismiss() }) }
+        if model.decision.level > .none {
+            for choice in DismissChoice.allCases {
+                menu.addItem(action(choice.title) { [model] in model.dismiss(choice) })
+            }
+        }
         if !sharing, !s.privateWindows.isEmpty {
             menu.addItem(action("Close Private Windows") { [model] in model.closeAllPrivateWindows() })
         }
