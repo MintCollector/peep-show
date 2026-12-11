@@ -21,6 +21,8 @@ public enum BannerLook: String, Codable, CaseIterable, Sendable {
 /// What to do to a private window when a warning level appears.
 public enum PrivateWindowAction: String, Codable, CaseIterable, Sendable {
     case none
+    /// Minimise the private windows and silence them, where the browser allows it. Nothing closes.
+    case hideWindows
     /// Close just the private windows; the app and its other windows stay.
     case closeWindows
     /// Kill the app that owns the private window at once (SIGKILL). Raw value kept from when it

@@ -46,7 +46,7 @@ enum Snapshots {
             window.contentView = NSHostingView(rootView: BannerView(
                 title: style.displayText, reasons: "Screen shared by zoom.us · Mic on: Microsoft Teams",
                 apps: "Safari, Arc", lit: [.screen, .mic], big: size.height > 110, flash: false, color: style.color.swiftUI,
-                close: {}, dismiss: {}))
+                close: {}, hide: {}, dismiss: {}))
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             save(window.contentView, name)
         }
@@ -58,7 +58,7 @@ enum Snapshots {
                     let banner = BannerView(look: look, title: style.displayText,
                                             reasons: "Screen shared by zoom.us · Mic on: Microsoft Teams", apps: "Ardia",
                                             lit: [.screen, .mic], big: true, flash: false, color: style.color.swiftUI,
-                                            close: {}, dismiss: {})
+                                            close: {}, hide: {}, dismiss: {})
                     let host = NSHostingView(rootView: banner.padding(28).background(SnapshotDesktop()))
                     let w = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
                                      backing: .buffered, defer: false)

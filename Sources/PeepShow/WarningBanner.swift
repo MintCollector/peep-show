@@ -31,6 +31,7 @@ final class WarningBanner {
     private var shown: (content: BannerContent, placement: BannerPlacement, style: WarningStyle, look: BannerLook)?
     var onDismiss: () -> Void = {}
     var onClose: () -> Void = {}
+    var onHide: () -> Void = {}
 
     func show(_ content: BannerContent, placement: BannerPlacement, style: WarningStyle, look: BannerLook) {
         if let shown, shown.content == content, shown.placement == placement, shown.style == style, shown.look == look { return }
@@ -41,6 +42,7 @@ final class WarningBanner {
                               // Decided by what's drawn, not the clock: the test banner's button
                               // closes nothing even if its time runs out mid-click.
                               close: content == .test ? {} : { [weak self] in self?.onClose() },
+                              hide: content == .test ? {} : { [weak self] in self?.onHide() },
                               dismiss: { [weak self] in self?.onDismiss() })
         let p = panel ?? Self.makePanel()
         let host = NSHostingView(rootView: view)
@@ -118,6 +120,7 @@ struct BannerView: View {
     let flash: Bool
     let color: Color
     let close: () -> Void
+    let hide: () -> Void
     let dismiss: () -> Void
 
     var body: some View {
@@ -150,6 +153,7 @@ struct BannerView: View {
             buttons {
                 // Never says "private": the banner gives nothing away if it's ever seen.
                 Button("Close Windows", action: close).buttonStyle(BannerButtonStyle(big: big, prominent: true, color: color))
+                Button("Hide", action: hide).buttonStyle(BannerButtonStyle(big: big, prominent: false, color: color))
                 Button("Dismiss", action: dismiss).buttonStyle(BannerButtonStyle(big: big, prominent: false, color: color))
             }
             .fixedSize()

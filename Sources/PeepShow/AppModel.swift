@@ -49,6 +49,7 @@ final class AppModel: ObservableObject {
         self.settings = store.settings
         banner.onDismiss = { [weak self] in self?.dismiss() }
         banner.onClose = { [weak self] in self?.closeFromBanner() }
+        banner.onHide = { [weak self] in self?.hideFromBanner() }
     }
 
     func start() {
@@ -113,6 +114,14 @@ final class AppModel: ObservableObject {
     private func closeFromBanner() {
         guard !testShowing else { return }
         closeAllPrivateWindows()
+        dismiss()
+    }
+
+    /// The banner's Hide button: minimises and silences every private window, then dismisses.
+    /// Bringing a window back warns again.
+    private func hideFromBanner() {
+        guard !testShowing else { return }
+        scanner?.hideAll()
         dismiss()
     }
 
@@ -199,6 +208,8 @@ final class AppModel: ObservableObject {
         if next != previous { decision = next }
         // Something just went live: look for private windows now, not at the next poll.
         if old.live.isEmpty && !snapshot.live.isEmpty { scanner?.scheduleRescan() }
+        // Ask before it's needed: a permission prompt mustn't pop up in a call or a share.
+        if snapshot.live.isEmpty, !snapshot.mayBeSeen, !snapshot.privateWindows.isEmpty { scanner?.askForSound() }
         if next.level != previous.level || snapshot.live.count != old.live.count {
             log.debug("level=\(String(describing: next.level), privacy: .public) live=\(self.snapshot.live.count, privacy: .public) private=\(self.snapshot.privateWindows.count, privacy: .public) ax=\(self.accessibilityGranted, privacy: .public)")
         }
@@ -264,6 +275,7 @@ final class AppModel: ObservableObject {
 
     private func perform(_ action: PrivateWindowAction, on windows: [PrivateWindow]) {
         switch action {
+        case .hideWindows: scanner?.hide(windows)
         case .closeWindows: scanner?.close(windows)
         case .quitApp: scanner?.killApps(owning: windows)
         case .none: break

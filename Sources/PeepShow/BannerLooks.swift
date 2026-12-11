@@ -111,13 +111,14 @@ extension BannerView {
                     TriggerIcons(lit: lit, size: 13, on: color, off: Color.secondary.opacity(0.45))
                     Spacer(minLength: 8)
                     Button("Dismiss", action: dismiss).buttonStyle(FlatButtonStyle(prominent: false, accent: color))
+                    Button("Hide", action: hide).buttonStyle(FlatButtonStyle(prominent: false, accent: color))
                     Button("Close Windows", action: close).buttonStyle(FlatButtonStyle(prominent: true, accent: color))
                 }
                 .padding(.top, 2)
             }
         }
         .padding(14)
-        .frame(width: 400)
+        .frame(width: 460)
         .background(Glass(radius: 18))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
@@ -133,11 +134,13 @@ extension BannerView {
             Spacer(minLength: 8)
             Button("Close Windows", action: close)
                 .buttonStyle(FlatButtonStyle(prominent: true, accent: color, capsule: true, onDark: true)).fixedSize()
+            Button("Hide", action: hide)
+                .buttonStyle(FlatButtonStyle(prominent: false, accent: color, capsule: true, onDark: true)).fixedSize()
             Button("Dismiss", action: dismiss)
                 .buttonStyle(FlatButtonStyle(prominent: false, accent: color, capsule: true, onDark: true)).fixedSize()
         }
         .padding(.leading, 18).padding(.trailing, 8)
-        .frame(width: 560, height: 46)
+        .frame(width: 630, height: 46)
         .background(Capsule().fill(Color.black.opacity(0.88)))
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
     }
@@ -158,6 +161,8 @@ extension BannerView {
             Button("Close Windows", action: close)
                 .buttonStyle(FlatButtonStyle(prominent: true, accent: color, size: 13, fullWidth: true))
                 .padding(.top, 6)
+            Button("Hide", action: hide)
+                .buttonStyle(FlatButtonStyle(prominent: false, accent: color, size: 13, fullWidth: true))
         }
         .padding(18)
         .frame(width: 290)

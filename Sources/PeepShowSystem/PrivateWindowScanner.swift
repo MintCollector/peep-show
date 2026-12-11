@@ -22,6 +22,10 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     /// Each app's private windows from its last scan, with their elements for closing them.
     private var found: [pid_t: [(window: PrivateWindow, element: AXUIElement)]] = [:]
     private var current: [PrivateWindow]?
+    /// Windows hidden by `hide`. Still in `found`, but not reported while they stay minimised.
+    private var hidden = HiddenWindows()
+    private var unseen: Set<String> = []
+    private let sound = BrowserSound()
     /// Waiting for a coalesced rescan: these apps, or every app.
     private var pendingApps: Set<pid_t> = []
     private var pendingAll = false
@@ -115,6 +119,22 @@ public final class PrivateWindowScanner: @unchecked Sendable {
                                           displayID: display(of: w)), w))
         }
         found[pid] = windows
+        if let bundleID = app.bundleIdentifier { updateHidden(windows, bundleID: bundleID) }
+    }
+
+    /// Notes which of the windows we hid are still minimised, and gives the sound back once the
+    /// app has none left.
+    private func updateHidden(_ windows: [(window: PrivateWindow, element: AXUIElement)], bundleID: String) {
+        var restored = false
+        for (window, element) in windows {
+            let id = window.identity
+            guard hidden.isTracking(id) else { unseen.remove(id); continue }
+            let state = hidden.update(id, minimized: copy(element, kAXMinimizedAttribute) as? Bool ?? false, now: Date())
+            if state == .hidden { unseen.insert(id) } else { unseen.remove(id) }
+            if state == .restored { restored = true }
+        }
+        hidden.keep(Set(windows.map(\.window.identity)), bundleID: bundleID)
+        if restored, !hidden.hasAny(bundleID: bundleID) { sound.unmute([bundleID]) }
     }
 
     /// Only for the few browsers in `toolbarBadges`: walking the tree costs a few dozen AX calls.
@@ -123,8 +143,11 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         return PrivateWindowMatcher.hasToolbarBadge(AXNode(element: window), badge: badge)
     }
 
+    /// Every private window, hidden ones too.
+    private var allFound: [PrivateWindow] { apps.flatMap { found[$0.processIdentifier] ?? [] }.map(\.window) }
+
     private func publish() {
-        let windows = apps.flatMap { found[$0.processIdentifier] ?? [] }.map(\.window)
+        let windows = allFound.filter { !unseen.contains($0.identity) }
         guard windows != current else { return }
         current = windows
         onChange(windows)
@@ -145,7 +168,8 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         }
         guard AXObserverCreate(pid, callback, &observer) == .success, let observer else { return }
         let me = Unmanaged.passUnretained(self).toOpaque()
-        let added = [kAXWindowCreatedNotification, kAXTitleChangedNotification, kAXFocusedWindowChangedNotification]
+        let added = [kAXWindowCreatedNotification, kAXTitleChangedNotification, kAXFocusedWindowChangedNotification,
+                     kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification]
             .map { AXObserverAddNotification(observer, app, $0 as CFString, me) }
         // Not allowed yet (no Accessibility) or the app isn't ready: try again on the next scan.
         guard added.contains(.success) else { return }
@@ -176,7 +200,42 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     /// Scans now, then closes every private window found: one that just opened is caught too.
     public func closeAll() {
         rescan()
-        close(current ?? [])
+        close(allFound)
+    }
+
+    /// Minimises each window and silences its browser's private windows. Nothing closes.
+    public func hide(_ windows: [PrivateWindow]) {
+        guard !windows.isEmpty else { return }
+        sound.mute(Set(windows.map(\.bundleID)))
+        let elements = elements
+        for w in windows {
+            guard let el = elements[w.identity]?.element else { continue }
+            hidden.hide(w.identity, now: Date())
+            // A full-screen window can't be minimised until it has left full screen.
+            if copy(el, "AXFullScreen") as? Bool == true {
+                AXUIElementSetAttributeValue(el, "AXFullScreen" as CFString, kCFBooleanFalse)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Self.minimize(el) }
+            } else {
+                Self.minimize(el)
+            }
+        }
+        scheduleRescan()
+    }
+
+    /// Scans now, then hides every private window found.
+    public func hideAll() {
+        rescan()
+        hide(current ?? [])
+    }
+
+    private static func minimize(_ window: AXUIElement) {
+        AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+    }
+
+    /// Asks to control the browsers with a private window, so `hide` can silence them. Call only
+    /// when nobody else can see the screen.
+    public func askForSound() {
+        sound.askPermission(for: Set(allFound.map(\.bundleID)))
     }
 
     /// Kills each app that owns one of these windows at once, like `pkill -9`: no quit request,
