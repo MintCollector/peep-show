@@ -16,7 +16,7 @@ final class Silencer: @unchecked Sendable {
     /// Everything below runs here, so a mute and its undo land in the order they were asked for.
     private let queue = DispatchQueue(label: "peepshow.sound", qos: .userInteractive)
     private var active: [String: (pid: pid_t, means: Means, windows: [CGWindowID])] = [:]
-    private var taps: [String: (id: AudioObjectID, processes: Set<AudioObjectID>)] = [:]
+    private var browserMutes: [String: BrowserMute] = [:]
     private let mac = MacMute()
 
     /// `windows`: the browser's private windows.
@@ -53,10 +53,9 @@ final class Silencer: @unchecked Sendable {
     private func muteWidely(_ id: String, pid: pid_t) {
         let processes = AudioProcesses.of(app: pid)
         if AudioCapturePermission.status == .allowed, !processes.isEmpty {
-            if taps[id]?.processes == processes { return widen(id, pid: pid, to: .browser) }
-            if let tap = Self.makeTap(processes) {
-                let old = taps.updateValue((tap, processes), forKey: id)
-                if let old { Self.destroyTap(old.id) }
+            if browserMutes[id]?.processes == processes { return widen(id, pid: pid, to: .browser) }
+            if let mute = BrowserMute(processes) {
+                browserMutes[id] = mute
                 return widen(id, pid: pid, to: .browser)
             }
         }
@@ -71,7 +70,7 @@ final class Silencer: @unchecked Sendable {
     /// Records how the browser is silenced now and drops any other means.
     private func widen(_ id: String, pid: pid_t, to means: Means) {
         active[id] = (pid, means, active[id]?.windows ?? [])
-        if means != .browser, let tap = taps.removeValue(forKey: id) { Self.destroyTap(tap.id) }
+        if means != .browser { browserMutes[id] = nil }
         if !active.values.contains(where: { $0.means == .mac }) { mac.restore() }
     }
 
@@ -80,23 +79,47 @@ final class Silencer: @unchecked Sendable {
         if entry.means == .tabs, let dialect = Browsers.dialect(of: id) {
             _ = AppleScript.run(BrowserSoundScript.script(for: id, dialect), BrowserSoundScript.unmute, entry.windows)
         }
-        if let tap = taps.removeValue(forKey: id) { Self.destroyTap(tap.id) }
+        browserMutes[id] = nil
         if !active.values.contains(where: { $0.means == .mac }) { mac.restore() }
     }
+}
 
-    /// A tap that keeps these processes from the speakers. Nothing ever reads what it captures.
-    private static func makeTap(_ processes: Set<AudioObjectID>) -> AudioObjectID? {
+/// Keeps some processes' sound from the speakers for as long as it lives.
+private final class BrowserMute {
+    let processes: Set<AudioObjectID>
+    private var tap = AudioObjectID(kAudioObjectUnknown)
+    private var device = AudioObjectID(kAudioObjectUnknown)
+    private var reader: AudioDeviceIOProcID?
+
+    /// Nil when macOS refuses any step, so a wider mute is used instead.
+    init?(_ processes: Set<AudioObjectID>) {
+        self.processes = processes
         guard #available(macOS 14.2, *) else { return nil }
         let description = CATapDescription(stereoMixdownOfProcesses: Array(processes))
         description.name = "Peep Show mute"
         description.isPrivate = true
         description.muteBehavior = .muted
-        var id = AudioObjectID(kAudioObjectUnknown)
-        return AudioHardwareCreateProcessTap(description, &id) == noErr && id != kAudioObjectUnknown ? id : nil
+        // A tap alone silences nothing, whatever `.muted` promises: the sound plays on until
+        // something reads the tap (heard with a microphone, macOS 27). So read it and drop it all.
+        let settings: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "Peep Show mute",
+            kAudioAggregateDeviceUIDKey: UUID().uuidString,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: description.uuid.uuidString]],
+        ]
+        guard AudioHardwareCreateProcessTap(description, &tap) == noErr,
+              AudioHardwareCreateAggregateDevice(settings as CFDictionary, &device) == noErr,
+              AudioDeviceCreateIOProcIDWithBlock(&reader, device, nil, { _, _, _, _, _ in }) == noErr,
+              AudioDeviceStart(device, reader) == noErr else { return nil }
     }
 
-    private static func destroyTap(_ id: AudioObjectID) {
-        if #available(macOS 14.2, *) { AudioHardwareDestroyProcessTap(id) }
+    deinit {
+        if let reader {
+            AudioDeviceStop(device, reader)
+            AudioDeviceDestroyIOProcID(device, reader)
+        }
+        if device != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(device) }
+        if #available(macOS 14.2, *), tap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap) }
     }
 }
 

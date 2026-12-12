@@ -36,11 +36,12 @@ public final class MicMonitor: @unchecked Sendable {
 
         // Per-process input only: a device "running somewhere" also counts playback on a headset.
         let live: [LiveSensor] = processes.compactMap { p in
-            guard (CA.uint32(p, kAudioProcessPropertyIsRunningInput) ?? 0) != 0 else { return nil }
+            let pid = CA.uint32(p, kAudioProcessPropertyPID).map { pid_t(bitPattern: $0) }
+            // Muting a browser reads its sound, which can count as input. Peep Show never uses the mic.
+            guard (CA.uint32(p, kAudioProcessPropertyIsRunningInput) ?? 0) != 0, pid != getpid() else { return nil }
             if let bundle = CA.string(p, kAudioProcessPropertyBundleID), !bundle.isEmpty {
                 return LiveSensor(sensor: .mic, app: bundle)
             }
-            let pid = CA.uint32(p, kAudioProcessPropertyPID).map { pid_t(bitPattern: $0) }
             return LiveSensor(sensor: .mic, app: pid.flatMap(processName))
         }
 
