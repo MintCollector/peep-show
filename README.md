@@ -27,7 +27,7 @@ Everything is event-driven, so there's no polling loop eating your battery. Two 
 - **A banner hidden from capture.** It's drawn with `NSWindow.sharingType = .none` at the highest window level an app can use. Zoom, Meet, QuickTime and screenshots all miss it.
 - **Two warning levels.** *Full alarm* and *Gentle* each get their own colour, size, position, text, flash and sound. Each trigger picks the level it uses.
 - **Safe wording.** The default text is "Heads up: you're live", so it says nothing awkward even if it somehow got seen.
-- **Optional actions.** When a warning fires, Peep Show can close the private window or kill the browser outright. It can also wait and do this only if you ignore the warning for a set number of seconds.
+- **Optional actions.** When a warning fires, Peep Show can hide and mute the private window, close it, or kill the browser outright. The banner has Hide and Close Windows buttons too. Dismiss asks for how long: 5 minutes, or until next time. It can also wait and do this only if you ignore the warning for a set number of seconds.
 - **Panic shortcut.** ⌃⌥⌘P closes every private window from any app. Change it in Settings > General.
 - **Sound only where it's safe.** It plays a sound only through headphones (never speakers a call's mic could pick up), and never while a share might be carrying your computer's sound. Otherwise it buzzes the trackpad.
 - **A neutral menu bar icon.** While you're sharing, the menu bar eyes always look idle, and the menu never says "private".
@@ -77,6 +77,9 @@ Sources/
 
 - **Screen-share detection reads undocumented macOS logs** (Control Center's privacy-dot attributions and replayd's capture filter). A macOS update could change their format. If that happens, Peep Show says detection is degraded and keeps the menu bar icon neutral.
 - **The hidden banner depends on each meeting app capturing through ScreenCaptureKit.** If an app can see it, add that app under Warning → "Apps that can see hidden windows". Peep Show will then move the banner to a screen that isn't being shared.
+
+- **Hiding mutes only some browsers.** The window is minimised in any browser. Its sound is paused and muted only in Ardia and Chrome-style browsers (Chrome, Brave, Edge, Vivaldi), once you allow Peep Show to control them. The Chrome-style ones also need View > Developer > Allow JavaScript from Apple Events. Safari, Arc and Firefox windows are hidden but keep playing. A player embedded from another site may keep playing too.
+- **A minimised window sits in the Dock.** Its thumbnail shows there if the Dock is visible in your share. Turn on "Minimise windows into application icon" in System Settings > Desktop & Dock to avoid that.
 
 ## Privacy
 

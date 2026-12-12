@@ -22,31 +22,52 @@ public struct Decision: Equatable, Sendable {
     }
 }
 
+/// How long a dismissed warning stays away. Either way, something new still warns.
+public enum DismissChoice: CaseIterable, Sendable {
+    /// Back after five minutes if the same thing is still going on.
+    case fiveMinutes
+    /// Away until something new appears, or this ends and happens again.
+    case untilNextTime
+
+    public func until(from now: Date) -> Date? { self == .fiveMinutes ? now.addingTimeInterval(5 * 60) : nil }
+}
+
 /// Decides how loud the warning is. Warns when a private window is open and any counting
 /// sensor is live. A dismissed warning stays away until something new appears.
 public struct WarningEngine {
     private var last: Decision = .quiet
     private var dismissedReasons: Set<LiveSensor>?
     private var dismissedWindows: Set<String> = []
+    /// When a timed dismissal runs out; nil when none is running.
+    public private(set) var dismissedUntil: Date?
 
     public init() {}
 
     public mutating func evaluate(_ s: Snapshot, settings: Settings, now: Date) -> Decision {
         let raw = Self.decide(s, settings: settings, now: now)
         last = raw
+        if let until = dismissedUntil, now >= until { clearDismissal() }
         guard raw.level != .none else {
-            dismissedReasons = nil
+            // A timed one keeps its word even if the mic drops out for a moment.
+            if dismissedUntil == nil { dismissedReasons = nil }
             return raw
         }
         if let reasons = dismissedReasons {
             let nothingNew = Set(raw.reasons).isSubset(of: reasons) && Set(raw.privateWindows.map(\.identity)).isSubset(of: dismissedWindows)
             if nothingNew { return .quiet }
-            dismissedReasons = nil
+            clearDismissal()
         }
         return raw
     }
 
-    public mutating func dismiss() {
+    private mutating func clearDismissal() {
+        dismissedReasons = nil
+        dismissedUntil = nil
+    }
+
+    /// Dismisses what's showing, until `until` or, when nil, until next time.
+    public mutating func dismiss(until: Date? = nil) {
+        dismissedUntil = until
         dismissedReasons = Set(last.reasons)
         dismissedWindows = Set(last.privateWindows.map(\.identity))
     }

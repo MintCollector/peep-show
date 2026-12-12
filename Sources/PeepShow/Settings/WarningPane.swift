@@ -9,6 +9,7 @@ struct WarningPane: View {
     private func actionDetail(_ a: PrivateWindowAction) -> String {
         switch a {
         case .none: "The banner only."
+        case .hideWindows: "Minimises the private window and silences it at once. Nothing closes. Sound works in Ardia and Chrome-style browsers."
         case .closeWindows: "Closes the private window. The app’s other windows stay."
         case .quitApp: "Kills the whole app at once, like pkill -9. Normal windows go too."
         }
@@ -32,6 +33,7 @@ struct WarningPane: View {
     private func actionPicker(_ title: String, none: String, selection: Binding<PrivateWindowAction>) -> some View {
         Picker(title, selection: selection) {
             Text(none).tag(PrivateWindowAction.none)
+            Text("Hide and mute").tag(PrivateWindowAction.hideWindows)
             Text("Close it").tag(PrivateWindowAction.closeWindows)
             Text("Kill the app").tag(PrivateWindowAction.quitApp)
         }

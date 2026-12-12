@@ -46,9 +46,22 @@ enum Snapshots {
             window.contentView = NSHostingView(rootView: BannerView(
                 title: style.displayText, reasons: "Screen shared by zoom.us · Mic on: Microsoft Teams",
                 apps: "Safari, Arc", lit: [.screen, .mic], big: size.height > 110, flash: false, color: style.color.swiftUI,
-                close: {}, dismiss: {}))
+                close: {}, hide: {}, dismiss: { _ in }))
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             save(window.contentView, name)
+        }
+        // Every look after Dismiss is clicked, and Bold at its small size.
+        for (name, look, big) in [("card", BannerLook.card, true), ("capsule", .capsule, true), ("alert", .alert, true),
+                                  ("bold", .bold, true), ("medium", .bold, false)] {
+            let banner = BannerView(look: look, title: WarningStyle.defaultText, reasons: "Screen shared by zoom.us · Mic on: Microsoft Teams",
+                                    apps: "Ardia", lit: [.screen, .mic], big: big, flash: false, color: BannerColor.red.swiftUI,
+                                    close: {}, hide: {}, dismiss: { _ in }, choosingDismiss: true)
+            let host = NSHostingView(rootView: banner.frame(width: look == .bold ? (big ? 720 : 440) : nil, height: look == .bold ? (big ? 170 : 110) : nil))
+            let w = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
+                             backing: .buffered, defer: false)
+            w.contentView = host
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            save(host, "dismiss-\(name)")
         }
         // Each Apple-style look over a desktop, light and dark: their glass shows what's behind.
         Glass.withinWindow = true
@@ -58,7 +71,7 @@ enum Snapshots {
                     let banner = BannerView(look: look, title: style.displayText,
                                             reasons: "Screen shared by zoom.us · Mic on: Microsoft Teams", apps: "Ardia",
                                             lit: [.screen, .mic], big: true, flash: false, color: style.color.swiftUI,
-                                            close: {}, dismiss: {})
+                                            close: {}, hide: {}, dismiss: { _ in })
                     let host = NSHostingView(rootView: banner.padding(28).background(SnapshotDesktop()))
                     let w = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
                                      backing: .buffered, defer: false)
