@@ -117,7 +117,7 @@ final class AppModel: ObservableObject {
         dismiss()
     }
 
-    /// The banner's Hide button: minimises and silences every private window, then dismisses.
+    /// The banner's Hide button: hides and silences every private window, then dismisses.
     /// Bringing a window back warns again.
     private func hideFromBanner() {
         guard !testShowing else { return }
@@ -162,7 +162,14 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
-    func stop() { screenMonitor?.stop() }
+    func stop() {
+        // Don't leave windows stranded out of view, unless bringing them back could show them.
+        if !snapshot.mayBeSeen { showHiddenWindows() }
+        screenMonitor?.stop()
+    }
+
+    var hasHiddenWindows: Bool { scanner?.hasHidden ?? false }
+    func showHiddenWindows() { scanner?.showHidden() }
 
     /// Registers or removes the login item to match the setting.
     func setStartAtLogin(_ on: Bool) {

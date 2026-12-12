@@ -78,8 +78,8 @@ Sources/
 - **Screen-share detection reads undocumented macOS logs** (Control Center's privacy-dot attributions and replayd's capture filter). A macOS update could change their format. If that happens, Peep Show says detection is degraded and keeps the menu bar icon neutral.
 - **The hidden banner depends on each meeting app capturing through ScreenCaptureKit.** If an app can see it, add that app under Warning → "Apps that can see hidden windows". Peep Show will then move the banner to a screen that isn't being shared.
 
-- **Hiding mutes only some browsers.** The window is minimised in any browser. Its sound is paused and muted only in most Chromium browsers, once you allow Peep Show to control them. Some, like Chrome, also need View > Developer > Allow JavaScript from Apple Events. Safari, Arc and Firefox windows are hidden but keep playing. A player embedded from another site may keep playing too.
-- **A minimised window sits in the Dock.** Its thumbnail shows there if the Dock is visible in your share. Turn on "Minimise windows into application icon" in System Settings > Desktop & Dock to avoid that.
+- **Hiding moves the window, it doesn't minimise it.** It goes to a screen corner, where a sliver may show, or to a hidden workspace if you run AeroSpace. Bring it back with Show Hidden Windows in the menu. A full-screen window has to leave full screen first, which macOS animates. If a window won't move, it's minimised instead.
+- **Hiding mutes only some browsers.** Sound is paused and muted only in Chromium browsers that can be scripted. You have to allow Peep Show to control the browser, and turn on View > Developer > Allow JavaScript from Apple Events in it. That setting lets any app you've allowed to control the browser run code in its pages. Other windows are hidden but keep playing. A player embedded from another site may keep playing too.
 
 ## Privacy
 

@@ -22,9 +22,13 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     /// Each app's private windows from its last scan, with their elements for closing them.
     private var found: [pid_t: [(window: PrivateWindow, element: AXUIElement)]] = [:]
     private var current: [PrivateWindow]?
-    /// Windows hidden by `hide`. Still in `found`, but not reported while they stay minimised.
+    /// Windows hidden by `hide`. Still in `found`, but not reported while they stay away.
     private var hidden = HiddenWindows()
     private var unseen: Set<String> = []
+    /// Where each hidden window came from.
+    private enum Home { case workspace(String, window: CGWindowID), position(CGPoint) }
+    private var homes: [String: Home] = [:]
+    private let moves = DispatchQueue(label: "peepshow.moves", qos: .userInteractive)
     private let sound = BrowserSound()
     /// Waiting for a coalesced rescan: these apps, or every app.
     private var pendingApps: Set<pid_t> = []
@@ -122,18 +126,20 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         if let bundleID = app.bundleIdentifier { updateHidden(windows, bundleID: bundleID) }
     }
 
-    /// Notes which of the windows we hid are still minimised, and gives the sound back once the
+    /// Notes which of the windows we hid are still away, and gives the sound back once the
     /// app has none left.
     private func updateHidden(_ windows: [(window: PrivateWindow, element: AXUIElement)], bundleID: String) {
         var restored = false
         for (window, element) in windows {
             let id = window.identity
             guard hidden.isTracking(id) else { unseen.remove(id); continue }
-            let state = hidden.update(id, minimized: copy(element, kAXMinimizedAttribute) as? Bool ?? false, now: Date())
+            let state = hidden.update(id, away: isAway(element), now: Date())
             if state == .hidden { unseen.insert(id) } else { unseen.remove(id) }
             if state == .restored { restored = true }
         }
-        hidden.keep(Set(windows.map(\.window.identity)), bundleID: bundleID)
+        let open = Set(windows.map(\.window.identity))
+        hidden.keep(open, bundleID: bundleID)
+        unseen = unseen.filter { !$0.hasPrefix("\(bundleID)|") || open.contains($0) }
         if restored, !hidden.hasAny(bundleID: bundleID) { sound.unmute([bundleID]) }
     }
 
@@ -203,7 +209,7 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         close(allFound)
     }
 
-    /// Minimises each window and silences its browser's private windows. Nothing closes.
+    /// Makes each window vanish at once and silences its browser's private windows. Nothing closes.
     public func hide(_ windows: [PrivateWindow]) {
         guard !windows.isEmpty else { return }
         sound.mute(Set(windows.map(\.bundleID)))
@@ -211,15 +217,14 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         for w in windows {
             guard let el = elements[w.identity]?.element else { continue }
             hidden.hide(w.identity, now: Date())
-            // A full-screen window can't be minimised until it has left full screen.
+            // A full-screen window can't be moved until it has left full screen.
             if copy(el, "AXFullScreen") as? Bool == true {
                 AXUIElementSetAttributeValue(el, "AXFullScreen" as CFString, kCFBooleanFalse)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Self.minimize(el) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.sendAway(el, w.identity) }
             } else {
-                Self.minimize(el)
+                sendAway(el, w.identity)
             }
         }
-        scheduleRescan()
     }
 
     /// Scans now, then hides every private window found.
@@ -228,8 +233,78 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         hide(current ?? [])
     }
 
-    private static func minimize(_ window: AXUIElement) {
-        AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+    private func sendAway(_ window: AXUIElement, _ identity: String) {
+        let place = frame(of: window)
+        if let tool = AeroSpace.tool, let id = windowID(of: window) {
+            moves.async { [weak self] in
+                let workspace = AeroSpace.workspace(of: id, tool: tool)
+                let moved = workspace != nil && AeroSpace.move(id, to: AeroSpace.awayWorkspace, tool: tool)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if moved, let workspace {
+                        self.homes[identity] = .workspace(workspace, window: id)
+                    } else {
+                        self.park(window, identity, from: place)
+                    }
+                    self.checkAway(window)
+                }
+            }
+        } else {
+            park(window, identity, from: place)
+            checkAway(window)
+        }
+    }
+
+    private func park(_ window: AXUIElement, _ identity: String, from place: CGRect?) {
+        guard let place, var spot = Parking.spot(for: place.size, displays: Self.displays),
+              let value = AXValueCreate(.cgPoint, &spot) else { return }
+        homes[identity] = .position(place.origin)
+        AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
+    }
+
+    /// Minimises a window that didn't go: better an animation than a window left in view.
+    private func checkAway(_ window: AXUIElement) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self else { return }
+            if !isAway(window) { AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue) }
+            scheduleRescan()
+        }
+    }
+
+    private func isAway(_ window: AXUIElement) -> Bool {
+        if copy(window, kAXMinimizedAttribute) as? Bool == true { return true }
+        return frame(of: window).map { Parking.isAway($0, displays: Self.displays) } ?? false
+    }
+
+    /// Whether any window is hidden right now.
+    public var hasHidden: Bool { !unseen.isEmpty }
+
+    /// Puts every hidden window back where it was. The next scan then counts it as open again.
+    public func showHidden() {
+        let elements = elements
+        for identity in unseen {
+            guard let el = elements[identity]?.element else { continue }
+            if copy(el, kAXMinimizedAttribute) as? Bool == true {
+                AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+            }
+            switch homes.removeValue(forKey: identity) {
+            case let .workspace(name, window)?:
+                if let tool = AeroSpace.tool { moves.sync { _ = AeroSpace.move(window, to: name, tool: tool) } }
+            case var .position(point)?:
+                if let value = AXValueCreate(.cgPoint, &point) {
+                    AXUIElementSetAttributeValue(el, kAXPositionAttribute as CFString, value)
+                }
+            case nil: break
+            }
+        }
+        scheduleRescan()
+    }
+
+    private static var displays: [CGRect] {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(16, &ids, &count) == .success else { return [] }
+        return ids.prefix(Int(count)).map(CGDisplayBounds)
     }
 
     /// Asks to control the browsers with a private window, so `hide` can silence them. Call only
@@ -279,16 +354,21 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         return list
     }
 
-    private func display(of window: AXUIElement) -> UInt32? {
+    private func frame(of window: AXUIElement) -> CGRect? {
         var origin = CGPoint.zero, size = CGSize.zero
         let frame = copy(window, [kAXPositionAttribute, kAXSizeAttribute])
         guard let p = frame[0], CFGetTypeID(p) == AXValueGetTypeID(),
               let s = frame[1], CFGetTypeID(s) == AXValueGetTypeID(),
               AXValueGetValue(p as! AXValue, .cgPoint, &origin),
               AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    private func display(of window: AXUIElement) -> UInt32? {
+        guard let frame = frame(of: window) else { return nil }
         var id: CGDirectDisplayID = 0
         var count: UInt32 = 0
-        let centre = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+        let centre = CGPoint(x: frame.midX, y: frame.midY)
         guard CGGetDisplaysWithPoint(centre, 1, &id, &count) == .success, count > 0 else { return nil }
         return id
     }

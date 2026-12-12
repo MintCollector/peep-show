@@ -9,7 +9,7 @@ struct WarningPane: View {
     private func actionDetail(_ a: PrivateWindowAction) -> String {
         switch a {
         case .none: "The banner only."
-        case .hideWindows: "Minimises the private window and silences it at once. Nothing closes. Muting works in most Chromium browsers."
+        case .hideWindows: "The private window vanishes and goes quiet at once. Nothing closes. Muting works in most Chromium browsers."
         case .closeWindows: "Closes the private window. The app’s other windows stay."
         case .quitApp: "Kills the whole app at once, like pkill -9. Normal windows go too."
         }
