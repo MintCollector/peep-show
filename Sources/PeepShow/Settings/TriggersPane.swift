@@ -29,10 +29,6 @@ private struct TriggerCard: View {
         Binding(get: { model.settings.isEnabled(sensor) }, set: { v in model.update { $0.enabled[sensor] = v } })
     }
 
-    private var level: Binding<Level> {
-        Binding(get: { model.settings.level(for: sensor) }, set: { v in model.update { $0.levels[sensor] = v } })
-    }
-
     var body: some View {
         Card {
             SettingRow(title: sensor.title, detail: sensor.detail) {
@@ -41,15 +37,9 @@ private struct TriggerCard: View {
                 SettingSwitch(title: sensor.title, isOn: enabled)
             }
             if enabled.wrappedValue {
-                Picker("Warning", selection: level) {
-                    ForEach([Level.full, .gentle], id: \.self) { level in
-                        Text("\(level.title) (\(model.settings.style(for: level).color.title))").tag(level)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 320)
-                .padding(.leading, 46)
+                LevelPicker(model: model, sensor: sensor, showsColor: true)
+                    .frame(maxWidth: 320)
+                    .padding(.leading, 46)
             }
         }
     }

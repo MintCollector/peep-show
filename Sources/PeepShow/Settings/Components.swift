@@ -276,6 +276,28 @@ struct LabeledRow<Content: View>: View {
     }
 }
 
+/// Which warning a trigger sets off.
+struct LevelPicker: View {
+    @ObservedObject var model: AppModel
+    let sensor: Sensor
+    /// Adds each level's banner colour to its name.
+    var showsColor = false
+
+    private var level: Binding<Level> {
+        Binding(get: { model.settings.level(for: sensor) }, set: { v in model.update { $0.levels[sensor] = v } })
+    }
+
+    var body: some View {
+        Picker("\(sensor.title) warning", selection: level) {
+            ForEach([Level.full, .gentle], id: \.self) { level in
+                Text(showsColor ? "\(level.title) (\(model.settings.style(for: level).color.title))" : level.title).tag(level)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+}
+
 /// "Allowed", or a button to allow Accessibility.
 struct AccessibilityStatus: View {
     let granted: Bool

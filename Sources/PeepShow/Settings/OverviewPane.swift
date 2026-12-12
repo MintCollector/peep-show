@@ -40,7 +40,7 @@ struct OverviewPane: View {
                 SectionLabel(text: "Right now")
                 LazyVGrid(columns: columns, spacing: Theme.Space.m) {
                     ForEach(Sensor.allCases, id: \.self) { sensor in
-                        SensorCard(sensor: sensor, live: model.snapshot.live.filter { $0.sensor == sensor },
+                        SensorCard(model: model, sensor: sensor, live: model.snapshot.live.filter { $0.sensor == sensor },
                                    enabled: model.settings.isEnabled(sensor))
                     }
                     PrivateCard(count: model.snapshot.privateWindows.count)
@@ -64,6 +64,7 @@ struct OverviewPane: View {
 }
 
 private struct SensorCard: View {
+    let model: AppModel
     let sensor: Sensor
     let live: [LiveSensor]
     let enabled: Bool
@@ -82,6 +83,8 @@ private struct SensorCard: View {
                 Text(live.isEmpty ? "Not in use" : live.map { Describe.appName($0.app) }.joined(separator: ", "))
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
+            // Turned on and off in Triggers.
+            LevelPicker(model: model, sensor: sensor).disabled(!enabled)
         }
     }
 }
