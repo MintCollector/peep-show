@@ -21,33 +21,33 @@ private let ardia = "com.ardia.browser|1"
     #expect(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)) == s)
 }
 
-@Test func windowCountsUntilItIsReallyMinimised() {
+@Test func windowCountsUntilItIsReallyGone() {
     var h = HiddenWindows()
     h.hide(ardia, now: t0)
-    #expect(h.update(ardia, minimized: false, now: t0 + 0.2) == .open)
-    #expect(h.update(ardia, minimized: true, now: t0 + 1) == .hidden)
-    #expect(h.update(ardia, minimized: true, now: t0 + 3600) == .hidden)
+    #expect(h.update(ardia, away: false, now: t0 + 0.2) == .open)
+    #expect(h.update(ardia, away: true, now: t0 + 1) == .hidden)
+    #expect(h.update(ardia, away: true, now: t0 + 3600) == .hidden)
 }
 
 @Test func broughtBackWindowCountsAgain() {
     var h = HiddenWindows()
     h.hide(ardia, now: t0)
-    _ = h.update(ardia, minimized: true, now: t0 + 1)
-    #expect(h.update(ardia, minimized: false, now: t0 + 60) == .restored)
-    #expect(h.update(ardia, minimized: false, now: t0 + 61) == .open)
+    _ = h.update(ardia, away: true, now: t0 + 1)
+    #expect(h.update(ardia, away: false, now: t0 + 60) == .restored)
+    #expect(h.update(ardia, away: false, now: t0 + 61) == .open)
     #expect(!h.hasAny(bundleID: "com.ardia.browser"))
 }
 
-@Test func windowThatWontMinimiseStaysOpen() {
+@Test func windowThatWontGoStaysOpen() {
     var h = HiddenWindows()
     h.hide(ardia, now: t0)
-    #expect(h.update(ardia, minimized: false, now: t0 + 10) == .open)
+    #expect(h.update(ardia, away: false, now: t0 + 10) == .open)
     #expect(!h.isTracking(ardia))
 }
 
-@Test func windowTheyMinimisedThemselvesStillCounts() {
+@Test func windowTheyPutAwayThemselvesStillCounts() {
     var h = HiddenWindows()
-    #expect(h.update(ardia, minimized: true, now: t0) == .open)
+    #expect(h.update(ardia, away: true, now: t0) == .open)
 }
 
 @Test func closedWindowsAreForgottenPerApp() {

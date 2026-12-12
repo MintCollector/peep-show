@@ -68,6 +68,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         if !sharing, !s.privateWindows.isEmpty {
             menu.addItem(action("Close Private Windows") { [model] in model.closeAllPrivateWindows() })
         }
+        if !sharing, model.hasHiddenWindows {
+            menu.addItem(action("Show Hidden Windows") { [model] in model.showHiddenWindows() })
+        }
         menu.addItem(.separator())
         menu.addItem(action("Test Warning") { [model] in model.testWarning() })
         menu.addItem(action("Settings…", key: ",") { [weak self] in self?.openSettings() })
