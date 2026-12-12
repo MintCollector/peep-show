@@ -76,3 +76,15 @@ private let ardiaNormal = Node(role: "AXWindow", title: "Ardia", children: [
     #expect(BrowserList.defaultBundleIDs.contains("com.ardia.browser"))
     #expect(PrivateWindowMatcher.toolbarBadges["com.ardia.browser"] == "Incognito")
 }
+
+// Real titles from Chrome 158 and Helium. The saved markers don't know this ending.
+@Test func chromiumPrivateWindowsAreFoundWithOldSavedMarkers() {
+    func isPrivate(_ title: String, _ app: String) -> Bool {
+        PrivateWindowMatcher.isPrivate(title: title, identifier: nil, bundleID: app, markers: PrivateWindowMatcher.defaultMarkers)
+    }
+    #expect(isPrivate("Peep tone - Audio playing - Google Chrome (Incognito)", "com.google.Chrome"))
+    #expect(isPrivate("Peep tone - Audio playing - Helium (Incognito)", "net.imput.helium"))
+    #expect(!isPrivate("What is (Incognito) - Google Chrome", "com.google.Chrome"))
+    #expect(!isPrivate("Browsing privately (Incognito)", "com.apple.Safari"))
+    #expect(!isPrivate("Browsing privately (Incognito)", "org.mozilla.firefox"))
+}

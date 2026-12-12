@@ -54,11 +54,20 @@ public enum PrivateWindowMatcher {
         WindowMarker(field: .title, match: .suffix, text: " - Private", skipApps: knownMarkerApps),
     ]
 
+    /// Chromium's endings. Always checked, on top of the saved markers: those were saved before
+    /// these existed. Skipped for browsers whose windows carry the bare page title.
+    static let chromiumMarkers: [WindowMarker] = [
+        // Tested on macOS 27, Chrome 158 and Helium: "Page - Google Chrome (Incognito)".
+        "(Incognito)",
+        // Not tested: Brave and Edge, from Chromium's same pattern.
+        "(Private)", "(InPrivate)",
+    ].map { WindowMarker(field: .title, match: .suffix, text: $0, skipApps: knownMarkerApps + ["org.mozilla.firefox", "app.zen-browser.zen"]) }
+
     static let knownMarkerApps = ["com.apple.Safari", "company.thebrowser.Browser"]
 
     public static func isPrivate(title: String?, identifier: String?, bundleID: String? = nil,
                                  markers: [WindowMarker]) -> Bool {
-        markers.contains { $0.matches(title: title, identifier: identifier, bundleID: bundleID) }
+        (markers + chromiumMarkers).contains { $0.matches(title: title, identifier: identifier, bundleID: bundleID) }
     }
 
     /// Browsers whose private windows look like normal ones from the outside (same title, no ID),
