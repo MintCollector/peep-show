@@ -38,9 +38,10 @@ enum Snapshots {
             save(w.contentView, "welcome-\(mode)")
         }
         // Below the fold in the Warning pane.
-        let muting = NSHostingView(rootView: MutingCard().padding(24).frame(width: 640))
+        let muting = NSHostingView(rootView: MutingCard().padding(24).frame(width: 640).background(Color(nsColor: .windowBackgroundColor)))
         let mutingWindow = NSWindow(contentRect: NSRect(origin: .zero, size: muting.fittingSize), styleMask: [.borderless],
                                     backing: .buffered, defer: false)
+        mutingWindow.appearance = NSAppearance(named: .aqua)
         mutingWindow.contentView = muting
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         mutingWindow.setContentSize(muting.fittingSize)
