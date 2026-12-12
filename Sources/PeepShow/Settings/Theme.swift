@@ -10,7 +10,7 @@ enum Theme {
     enum Tint {
         static let triggers = Color.blue
         static let browsers = Color.purple
-        static let warning = Brand.red
+        static let alerts = Brand.red
         static let permissions = Color.teal
         static let general = Color.gray
         static let camera = Color.green

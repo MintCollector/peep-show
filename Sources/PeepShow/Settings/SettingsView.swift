@@ -50,14 +50,14 @@ extension NSWindow {
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case triggers, browsers, warning, permissions, general
+    case triggers, browsers, alerts, permissions, general
     var id: Self { self }
 
     var title: String {
         switch self {
         case .triggers: "Triggers"
         case .browsers: "Browsers"
-        case .warning: "Warning"
+        case .alerts: "Alerts"
         case .permissions: "Permissions"
         case .general: "General"
         }
@@ -67,7 +67,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .triggers: "video.fill"
         case .browsers: "macwindow.on.rectangle"
-        case .warning: "exclamationmark.triangle.fill"
+        case .alerts: "bell.badge.fill"
         case .permissions: "hand.raised.fill"
         case .general: "gearshape.fill"
         }
@@ -77,7 +77,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .triggers: Theme.Tint.triggers
         case .browsers: Theme.Tint.browsers
-        case .warning: Theme.Tint.warning
+        case .alerts: Theme.Tint.alerts
         case .permissions: Theme.Tint.permissions
         case .general: Theme.Tint.general
         }
@@ -128,7 +128,7 @@ struct SettingsView: View {
         switch section ?? .triggers {
         case .triggers: TriggersPane(model: model)
         case .browsers: BrowsersPane(model: model)
-        case .warning: WarningPane(model: model)
+        case .alerts: AlertsPane(model: model)
         case .permissions: PermissionsPane(model: model)
         case .general: GeneralPane(model: model)
         }

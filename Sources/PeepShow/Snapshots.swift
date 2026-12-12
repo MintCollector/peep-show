@@ -37,6 +37,12 @@ enum Snapshots {
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             save(w.contentView, "welcome-\(mode)")
         }
+        for (tab, level) in [(AlertsPane.Tab.appearance, Level.full), (.sound, .gentle), (.actions, .full), (.exceptions, .gentle)] {
+            let w = window(NSSize(width: 760, height: 800), .aqua)
+            w.contentView = NSHostingView(rootView: AlertsPane(model: model, tab: tab, level: level))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            save(w.contentView?.superview, "alerts-\(tab.rawValue)")
+        }
         // With whatever this Mac hasn't allowed.
         model.checkMissing()
         for (section, appearance) in [(SettingsSection.triggers, NSAppearance.Name.aqua), (.permissions, .aqua), (.triggers, .darkAqua)] {

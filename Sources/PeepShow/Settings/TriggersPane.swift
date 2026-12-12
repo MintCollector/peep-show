@@ -26,14 +26,6 @@ struct TriggersPane: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-
-            VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionLabel(text: "Ignore these apps")
-                Card {
-                    AppList(items: model.settings.ignoredApps, onChange: { list in model.update { $0.ignoredApps = list } },
-                            emptyText: "Every app counts. Add one whose camera or mic use isn’t a meeting, like a voice memo app.")
-                }
-            }
         }
     }
 }
