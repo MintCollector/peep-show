@@ -8,7 +8,6 @@ struct TriggersPane: View {
     var body: some View {
         Pane {
             StatusHeader(status: OverallStatus(model: model))
-            if !model.missing.isEmpty { MissingPermissions(model: model) }
 
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 SectionLabel(text: "When a private window is open and this is on")
@@ -51,25 +50,6 @@ private struct StatusHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(status.text).font(.title.weight(.bold))
                 Text(status.detail).font(.callout).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-private struct MissingPermissions: View {
-    @ObservedObject var model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            SectionLabel(text: "Missing permissions")
-            Card {
-                ForEach(model.missing, id: \.self) { permission in
-                    SettingRow(title: permission.title, detail: permission.detail) {
-                        IconTile(symbol: permission.symbol, tint: Theme.Tint.missing, size: 32)
-                    } trailing: {
-                        Button("Allow…") { model.allow(permission) }.buttonStyle(.borderedProminent)
-                    }
-                }
             }
         }
     }

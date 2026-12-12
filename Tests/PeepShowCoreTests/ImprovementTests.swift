@@ -14,7 +14,7 @@ import Testing
 // Any other missing permission shows too, under a real warning but over "something is live".
 @Test func iconShowsAnyMissingPermission() {
     let live = snap([LiveSensor(sensor: .mic, app: "us.zoom.xos")], [])
-    for permission in [MissingPermission.audioCapture, .loginItem] {
+    for permission in [Permission.audioCapture, .loginItem] {
         #expect(MenuIconState.from(.quiet, snap([], []), missing: [permission]) == .attention)
         #expect(MenuIconState.from(.quiet, live, missing: [permission]) == .attention)
         #expect(MenuIconState.from(.quiet, snap([zoomShare], []), missing: [permission]) == .idle)

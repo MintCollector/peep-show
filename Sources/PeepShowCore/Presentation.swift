@@ -1,7 +1,7 @@
 import Foundation
 
-/// A macOS permission Peep Show is missing. Permissions for optional extras don't count.
-public enum MissingPermission: CaseIterable, Sendable {
+/// A macOS permission Peep Show needs. Permissions for optional extras aren't here.
+public enum Permission: CaseIterable, Sendable {
     case accessibility, audioCapture, loginItem
 }
 
@@ -11,7 +11,7 @@ public enum MenuIconState: Equatable, Sendable {
     /// `attention`: another permission is missing.
     case idle, live, warning, attention, blind
 
-    public static func from(_ d: Decision, _ s: Snapshot, missing: [MissingPermission] = []) -> MenuIconState {
+    public static func from(_ d: Decision, _ s: Snapshot, missing: [Permission] = []) -> MenuIconState {
         if s.mayBeSeen { return .idle }
         if missing.contains(.accessibility) { return .blind }
         if d.level > .none { return .warning }

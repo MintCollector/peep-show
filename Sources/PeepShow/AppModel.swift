@@ -18,7 +18,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var settings: Settings
     @Published private(set) var accessibilityGranted = AccessibilityPermission.isGranted
     /// What macOS hasn't allowed, shown in yellow in the menu bar, the menu and Settings.
-    @Published private(set) var missing: [MissingPermission] = []
+    @Published private(set) var missing: [Permission] = []
     @Published private(set) var loginItemProblem: String?
     @Published private(set) var hotKeyProblem: String?
     /// While Settings records a new shortcut, the old one is off so the recorder sees the keys.
@@ -96,7 +96,7 @@ final class AppModel: ObservableObject {
     }
 
     func checkMissing() {
-        let now = MissingPermission.allCases.filter {
+        let now = Permission.allCases.filter {
             switch $0 {
             case .accessibility: !accessibilityGranted
             // `unknown` means macOS can't say, so there's nothing to fix.
@@ -108,7 +108,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Asks for a permission, or opens its page in System Settings when macOS won't ask again.
-    func allow(_ permission: MissingPermission) {
+    func allow(_ permission: Permission) {
         switch permission {
         case .accessibility: AccessibilityPermission.openSettings()
         case .audioCapture where SoundSetup.wholeBrowser == .denied: SoundSetup.openAudioSettings()
@@ -344,7 +344,7 @@ nonisolated func onMain<T: AnyObject & Sendable>(_ object: T?, _ f: @escaping @M
     DispatchQueue.main.async { MainActor.assumeIsolated { f(object) } }
 }
 
-extension MissingPermission {
+extension Permission {
     var title: String {
         switch self {
         case .accessibility: "Accessibility"
@@ -359,6 +359,15 @@ extension MissingPermission {
         case .accessibility: "Peep Show can’t see browser windows, so it can’t warn you."
         case .audioCapture: "Hiding a window mutes your whole Mac instead of just the browser. Nothing is recorded."
         case .loginItem: "Peep Show won’t start by itself until you approve it in Login Items."
+        }
+    }
+
+    /// What it's for.
+    var purpose: String {
+        switch self {
+        case .accessibility: "Reads browser window titles to spot private ones."
+        case .audioCapture: "Mutes just the browser when a window is hidden."
+        case .loginItem: "Starts Peep Show quietly in the menu bar."
         }
     }
 

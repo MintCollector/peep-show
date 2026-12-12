@@ -143,8 +143,6 @@ struct WarningPane: View {
                 SwitchRow(title: "Trackpad buzz", detail: "Used when sound isn’t safe.", isOn: model.binding(\.hapticEnabled))
             }
 
-            MutingCard()
-
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 SectionLabel(text: "Apps that can see hidden windows")
                 Card {

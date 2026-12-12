@@ -6,15 +6,7 @@ struct GeneralPane: View {
 
     var body: some View {
         Pane {
-            PaneHeader(title: "General", subtitle: "Startup, pausing and permissions.")
-
-            Card {
-                SettingRow(title: "Accessibility", detail: "Lets Peep Show read browser window titles. Nothing is stored or sent.") {
-                    IconTile(symbol: "hand.raised.fill", tint: .blue, size: 34)
-                } trailing: {
-                    AccessibilityStatus(granted: model.accessibilityGranted)
-                }
-            }
+            PaneHeader(title: "General", subtitle: "Startup, the panic shortcut and pausing.")
 
             Card {
                 SwitchRow(title: "Start at login",

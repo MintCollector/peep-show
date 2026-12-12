@@ -39,20 +39,12 @@ enum Snapshots {
         }
         // With whatever this Mac hasn't allowed.
         model.checkMissing()
-        let missing = window(NSSize(width: 900, height: 640), .aqua)
-        missing.contentView = NSHostingView(rootView: SettingsView(model: model))
-        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-        save(missing.contentView?.superview, "missing")
-        // Below the fold in the Warning pane.
-        let muting = NSHostingView(rootView: MutingCard().padding(24).frame(width: 640).background(Color(nsColor: .windowBackgroundColor)))
-        let mutingWindow = NSWindow(contentRect: NSRect(origin: .zero, size: muting.fittingSize), styleMask: [.borderless],
-                                    backing: .buffered, defer: false)
-        mutingWindow.appearance = NSAppearance(named: .aqua)
-        mutingWindow.contentView = muting
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
-        mutingWindow.setContentSize(muting.fittingSize)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        save(muting, "muting")
+        for (section, appearance) in [(SettingsSection.triggers, NSAppearance.Name.aqua), (.permissions, .aqua), (.triggers, .darkAqua)] {
+            let w = window(NSSize(width: 900, height: 640), appearance)
+            w.contentView = NSHostingView(rootView: SettingsView(model: model, section: section))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            save(w.contentView?.superview, "missing-\(section.rawValue)-\(appearance == .aqua ? "light" : "dark")")
+        }
         for (name, style, size) in [("banner-full", WarningStyle.full, NSSize(width: 720, height: 170)),
                                     ("banner-gentle", WarningStyle.gentle, NSSize(width: 720, height: 170)),
                                     ("banner-medium", WarningStyle.gentle, NSSize(width: 440, height: 110))] {

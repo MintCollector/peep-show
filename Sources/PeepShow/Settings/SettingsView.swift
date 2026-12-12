@@ -47,7 +47,7 @@ extension NSWindow {
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case triggers, browsers, warning, general
+    case triggers, browsers, warning, permissions, general
     var id: Self { self }
 
     var title: String {
@@ -55,6 +55,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .triggers: "Triggers"
         case .browsers: "Browsers"
         case .warning: "Warning"
+        case .permissions: "Permissions"
         case .general: "General"
         }
     }
@@ -64,6 +65,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .triggers: "video.fill"
         case .browsers: "macwindow.on.rectangle"
         case .warning: "exclamationmark.triangle.fill"
+        case .permissions: "hand.raised.fill"
         case .general: "gearshape.fill"
         }
     }
@@ -73,6 +75,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .triggers: Theme.Tint.triggers
         case .browsers: Theme.Tint.browsers
         case .warning: Theme.Tint.warning
+        case .permissions: Theme.Tint.permissions
         case .general: Theme.Tint.general
         }
     }
@@ -93,6 +96,11 @@ struct SettingsView: View {
                 HStack(spacing: Theme.Space.m) {
                     IconTile(symbol: s.symbol, tint: s.tint, size: 26)
                     Text(s.title).font(.system(size: 14, weight: .medium))
+                    if s == .permissions, !model.missing.isEmpty {
+                        Spacer()
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.Tint.missing)
+                            .accessibilityLabel("\(model.missing.count) missing")
+                    }
                 }
                 .padding(.vertical, 3)
                 .tag(s)
@@ -101,14 +109,26 @@ struct SettingsView: View {
             .safeAreaInset(edge: .bottom) { statusButton }
             .navigationSplitViewColumnWidth(min: Theme.Layout.sidebar, ideal: Theme.Layout.sidebar, max: 260)
         } detail: {
-            switch section ?? .triggers {
-            case .triggers: TriggersPane(model: model)
-            case .browsers: BrowsersPane(model: model)
-            case .warning: WarningPane(model: model)
-            case .general: GeneralPane(model: model)
+            // Stacked, not inset, so a page never scrolls behind the banner.
+            VStack(spacing: 0) {
+                if !model.missing.isEmpty {
+                    MissingPermissionBanner(missing: model.missing,
+                                            review: section == .permissions ? nil : { section = .permissions })
+                }
+                page
             }
         }
         .frame(minWidth: Theme.Layout.windowMin.width, minHeight: Theme.Layout.windowMin.height)
+    }
+
+    @ViewBuilder private var page: some View {
+        switch section ?? .triggers {
+        case .triggers: TriggersPane(model: model)
+        case .browsers: BrowsersPane(model: model)
+        case .warning: WarningPane(model: model)
+        case .permissions: PermissionsPane(model: model)
+        case .general: GeneralPane(model: model)
+        }
     }
 
     private var brand: some View {
@@ -155,7 +175,7 @@ struct OverallStatus {
             symbol = "pause.circle.fill"
         } else if !model.accessibilityGranted {
             text = "Needs Accessibility"
-            detail = MissingPermission.accessibility.detail
+            detail = Permission.accessibility.detail
             tint = Theme.Tint.missing
             symbol = "exclamationmark.circle.fill"
         } else if model.decision.level > .none {
@@ -163,11 +183,6 @@ struct OverallStatus {
             detail = Describe.reasons(model.decision)
             tint = Theme.Brand.red
             symbol = "exclamationmark.triangle.fill"
-        } else if !model.missing.isEmpty {
-            text = "Missing permission"
-            detail = "Peep Show is watching, but something below needs your OK."
-            tint = Theme.Tint.missing
-            symbol = "exclamationmark.circle.fill"
         } else {
             text = "Watching"
             let windows = model.snapshot.privateWindows.count
