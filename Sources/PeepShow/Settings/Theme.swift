@@ -38,6 +38,8 @@ enum Theme {
 
     enum Layout {
         static let windowMin = CGSize(width: 820, height: 580)
+        /// Tall enough for the whole Warn and Critical cards on the first page.
+        static let window = CGSize(width: 980, height: 800)
         static let sidebar: CGFloat = 210
         static let content: CGFloat = 640
     }

@@ -24,7 +24,7 @@ enum Snapshots {
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let mode = appearance == .aqua ? "light" : "dark"
             for section in SettingsSection.allCases {
-                let w = window(NSSize(width: 900, height: 640), appearance)
+                let w = window(Theme.Layout.window, appearance)
                 w.contentView = NSHostingView(rootView: SettingsView(model: model, section: section))
                 w.layoutIfNeeded()
                 RunLoop.main.run(until: Date().addingTimeInterval(0.4))
@@ -40,7 +40,7 @@ enum Snapshots {
         // With whatever this Mac hasn't allowed.
         model.checkMissing()
         for (section, appearance) in [(SettingsSection.triggers, NSAppearance.Name.aqua), (.permissions, .aqua), (.triggers, .darkAqua)] {
-            let w = window(NSSize(width: 900, height: 640), appearance)
+            let w = window(Theme.Layout.window, appearance)
             w.contentView = NSHostingView(rootView: SettingsView(model: model, section: section))
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             save(w.contentView?.superview, "missing-\(section.rawValue)-\(appearance == .aqua ? "light" : "dark")")

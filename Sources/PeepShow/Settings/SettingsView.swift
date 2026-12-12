@@ -17,8 +17,11 @@ final class SettingsWindow {
             NSHostingController(rootView: SettingsView(model: model)), title: "Peep Show",
             style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]) { w in
                 w.toolbarStyle = .unified
-                w.setContentSize(NSSize(width: 900, height: 640))
-                w.setFrameAutosaveName("PeepShowSettings")
+                let room = NSScreen.main?.visibleFrame.size ?? Theme.Layout.window
+                w.setContentSize(NSSize(width: min(Theme.Layout.window.width, room.width),
+                                        height: min(Theme.Layout.window.height, room.height)))
+                // A new name when the default size changes, or the old saved size would win.
+                w.setFrameAutosaveName("PeepShowSettings2")
             }
         window = w
         w.bringToFront()
