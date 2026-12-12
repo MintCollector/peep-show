@@ -42,7 +42,10 @@ Everything is event-driven, so there's no polling loop eating your battery. Two 
 
 - macOS 14 or later (built and tested on macOS 27)
 - **Accessibility** permission, so it can read window titles. Peep Show asks on first launch.
+- **System Audio Recording** permission, so hiding a window mutes only its browser. Without it, Hide mutes the whole Mac.
 - Xcode command line tools (Swift 6) to build
+
+If a permission is missing, the menu bar eyes turn yellow, and the menu and Settings show what to allow.
 
 ## Build and install
 

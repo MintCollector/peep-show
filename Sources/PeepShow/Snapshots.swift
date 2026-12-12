@@ -8,6 +8,7 @@ import SwiftUI
 enum Snapshots {
     static func run(into dir: String) -> Never {
         let model = AppModel()
+        model.checkMissing()
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         func save(_ view: NSView?, _ name: String) {
             guard let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }

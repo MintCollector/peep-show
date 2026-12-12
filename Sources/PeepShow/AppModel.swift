@@ -17,6 +17,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var decision: Decision = .quiet
     @Published private(set) var settings: Settings
     @Published private(set) var accessibilityGranted = AccessibilityPermission.isGranted
+    /// What macOS hasn't allowed, shown in yellow in the menu bar, the menu and Settings.
+    @Published private(set) var missing: [MissingPermission] = []
     @Published private(set) var loginItemProblem: String?
     @Published private(set) var hotKeyProblem: String?
     /// While Settings records a new shortcut, the old one is off so the recorder sees the keys.
@@ -69,10 +71,11 @@ final class AppModel: ObservableObject {
         if !accessibilityGranted { AccessibilityPermission.request() }
         syncLoginItem()
         updateHotKey()
+        checkMissing()
         refresh()
-        // Accessibility can be granted or revoked at any time; notice both without a relaunch.
+        // Permissions can be granted or revoked at any time; notice both without a relaunch.
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            onMain(self) { $0.checkAccessibility() }
+            onMain(self) { $0.checkAccessibility(); $0.checkMissing() }
         }
     }
 
@@ -90,6 +93,28 @@ final class AppModel: ObservableObject {
                         body: "Accessibility was turned off. Allow it again in System Settings > Privacy & Security.")
         }
         refresh()
+    }
+
+    func checkMissing() {
+        let now = MissingPermission.allCases.filter {
+            switch $0 {
+            case .accessibility: !accessibilityGranted
+            // `unknown` means macOS can't say, so there's nothing to fix.
+            case .audioCapture: [.notAsked, .denied].contains(SoundSetup.wholeBrowser)
+            case .loginItem: settings.startAtLogin && SMAppService.mainApp.status == .requiresApproval
+            }
+        }
+        if now != missing { missing = now }
+    }
+
+    /// Asks for a permission, or opens its page in System Settings when macOS won't ask again.
+    func allow(_ permission: MissingPermission) {
+        switch permission {
+        case .accessibility: AccessibilityPermission.openSettings()
+        case .audioCapture where SoundSetup.wholeBrowser == .denied: SoundSetup.openAudioSettings()
+        case .audioCapture: SoundSetup.askWholeBrowser { [weak self] in onMain(self) { $0.checkMissing() } }
+        case .loginItem: SMAppService.openSystemSettingsLoginItems()
+        }
     }
 
     static func notify(title: String, body: String) {
@@ -317,6 +342,36 @@ final class AppModel: ObservableObject {
 nonisolated func onMain<T: AnyObject & Sendable>(_ object: T?, _ f: @escaping @MainActor @Sendable (T) -> Void) {
     guard let object else { return }
     DispatchQueue.main.async { MainActor.assumeIsolated { f(object) } }
+}
+
+extension MissingPermission {
+    var title: String {
+        switch self {
+        case .accessibility: "Accessibility"
+        case .audioCapture: "System Audio Recording"
+        case .loginItem: "Start at login"
+        }
+    }
+
+    /// What doesn't work without it.
+    var detail: String {
+        switch self {
+        case .accessibility: "Peep Show can’t see browser windows, so it can’t warn you."
+        case .audioCapture: "Hiding a window mutes your whole Mac instead of just the browser. Nothing is recorded."
+        case .loginItem: "Peep Show won’t start by itself until you approve it in Login Items."
+        }
+    }
+
+    /// Says nothing about private windows: the menu may be seen in a share.
+    var menuTitle: String { "Allow \(title)…" }
+
+    var symbol: String {
+        switch self {
+        case .accessibility: "hand.raised.fill"
+        case .audioCapture: "speaker.slash.fill"
+        case .loginItem: "power"
+        }
+    }
 }
 
 extension NSScreen {

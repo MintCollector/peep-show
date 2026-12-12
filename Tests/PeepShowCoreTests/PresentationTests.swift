@@ -17,6 +17,7 @@ private func decide(_ s: Snapshot) -> Decision {
 @Test func iconWarnsWithoutAShare() {
     let s = snap([teamsMic], [safariPrivate])
     #expect(MenuIconState.from(decide(s), s) == .warning)
+    #expect(MenuIconState.from(decide(s), s, missing: [.audioCapture]) == .warning)
 }
 
 @Test func iconShowsLiveWithoutPrivateWindow() {

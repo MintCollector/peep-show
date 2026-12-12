@@ -2,7 +2,7 @@ import AppKit
 import PeepShowCore
 import SwiftUI
 
-/// Shown once, on first launch: what Peep Show does and the two things to set up.
+/// Shown once, on first launch: what Peep Show does and what to set up.
 @MainActor
 final class WelcomeWindow {
     private var window: NSWindow?
@@ -45,10 +45,18 @@ struct WelcomeView: View {
                      done: model.accessibilityGranted) {
                     AccessibilityStatus(granted: model.accessibilityGranted)
                 }
-                step(2, "Start at login", "Peep Show sits quietly in the menu bar.", done: model.settings.startAtLogin) {
+                step(2, "Allow System Audio Recording", "So hiding a window mutes only its browser, not your whole Mac. Nothing is recorded.",
+                     done: !model.missing.contains(.audioCapture)) {
+                    if model.missing.contains(.audioCapture) {
+                        Button("Allow…") { model.allow(.audioCapture) }.buttonStyle(.borderedProminent)
+                    } else {
+                        Pill(text: "Allowed", tint: Theme.Tint.ok)
+                    }
+                }
+                step(3, "Start at login", "Peep Show sits quietly in the menu bar.", done: model.settings.startAtLogin) {
                     SettingSwitch(title: "Start at login", isOn: model.startAtLoginBinding)
                 }
-                step(3, "See the warning", "Only you see it. Screen shares and recordings don’t.", done: false) {
+                step(4, "See the warning", "Only you see it. Screen shares and recordings don’t.", done: false) {
                     Button("Test Warning") { model.testWarning() }
                 }
             }

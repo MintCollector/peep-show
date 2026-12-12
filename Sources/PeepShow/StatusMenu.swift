@@ -22,14 +22,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private var shownState: MenuIconState?
 
     func updateIcon() {
-        let state = MenuIconState.from(model.decision, model.snapshot, canSee: model.accessibilityGranted)
+        let state = MenuIconState.from(model.decision, model.snapshot, missing: model.missing)
         guard state != shownState else { return }
         shownState = state
         let (glyph, tint): (IconArt.Glyph, NSColor?) = switch state {
         case .idle: (.idle, nil)
         case .live: (.live, nil)
         case .warning: (.warning, .systemRed)
-        case .blind: (.blind, .systemOrange)
+        case .attention: (.idle, .systemYellow)
+        case .blind: (.blind, .systemYellow)
         }
         let image = IconArt.menuGlyph(glyph)
         image.accessibilityDescription = "Peep Show"
@@ -47,9 +48,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let sharing = s.mayBeSeen
         menu.addItem(disabled(statusLine(sharing: sharing)))
         if s.screenDetectionDegraded { menu.addItem(disabled("Screen detection degraded")) }
-        if !model.accessibilityGranted {
-            if !sharing { menu.addItem(disabled("Can’t see browser windows")) }
-            menu.addItem(action("Grant Accessibility…") { AccessibilityPermission.openSettings() })
+        for permission in model.missing {
+            let i = action(permission.menuTitle) { [model] in model.allow(permission) }
+            // Plain while sharing: the menu may be seen.
+            if !sharing {
+                i.toolTip = permission.detail
+                i.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "Missing")?
+                    .withSymbolConfiguration(.init(paletteColors: [.systemYellow]))
+            }
+            menu.addItem(i)
         }
         menu.addItem(.separator())
         if let until = model.settings.pauseEnd(now: Date()) {

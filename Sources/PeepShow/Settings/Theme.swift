@@ -19,6 +19,8 @@ enum Theme {
         static let vnc = Color.teal
         static let ok = Color.green
         static let attention = Color.orange
+        /// A missing permission. For icons and dots: too pale for text.
+        static let missing = Color.yellow
         static let off = Color.secondary
     }
 

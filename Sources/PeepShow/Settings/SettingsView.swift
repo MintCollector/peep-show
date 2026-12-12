@@ -128,7 +128,7 @@ struct SettingsView: View {
 
     private var statusButton: some View {
         let s = OverallStatus(model: model)
-        return Button { section = s.needsAccess ? .general : .overview } label: {
+        return Button { section = .overview } label: {
             HStack(spacing: Theme.Space.s) {
                 Circle().fill(s.tint).frame(width: 8, height: 8)
                 Text(s.text).font(.callout.weight(.medium)).lineLimit(1)
@@ -150,25 +150,28 @@ struct OverallStatus {
     let detail: String
     let tint: Color
     let symbol: String
-    let needsAccess: Bool
 
     init(model: AppModel) {
-        needsAccess = !model.accessibilityGranted
         if let until = model.settings.pauseEnd(now: Date()) {
             text = "Paused"
             detail = "Back on at \(until.formatted(date: .omitted, time: .shortened))."
             tint = Theme.Tint.off
             symbol = "pause.circle.fill"
-        } else if needsAccess {
+        } else if !model.accessibilityGranted {
             text = "Needs Accessibility"
-            detail = "Peep Show can’t see browser windows until you allow it."
-            tint = Theme.Tint.attention
+            detail = MissingPermission.accessibility.detail
+            tint = Theme.Tint.missing
             symbol = "exclamationmark.circle.fill"
         } else if model.decision.level > .none {
             text = "Warning showing"
             detail = Describe.reasons(model.decision)
             tint = Theme.Brand.red
             symbol = "exclamationmark.triangle.fill"
+        } else if !model.missing.isEmpty {
+            text = "Missing permission"
+            detail = "Peep Show is watching, but something below needs your OK."
+            tint = Theme.Tint.missing
+            symbol = "exclamationmark.circle.fill"
         } else {
             text = "Watching"
             detail = model.snapshot.live.isEmpty ? "Nothing live right now." : "Live: " + Describe.live(model.snapshot.live)

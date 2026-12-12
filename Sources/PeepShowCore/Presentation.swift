@@ -1,14 +1,21 @@
 import Foundation
 
+/// A macOS permission Peep Show is missing. Permissions for optional extras don't count.
+public enum MissingPermission: CaseIterable, Sendable {
+    case accessibility, audioCapture, loginItem
+}
+
 /// The menu bar icon. While a screen is shared the menu bar may be seen, so it looks idle.
 public enum MenuIconState: Equatable, Sendable {
     /// `blind`: Accessibility is off, so private windows can't be seen.
-    case idle, live, warning, blind
+    /// `attention`: another permission is missing.
+    case idle, live, warning, attention, blind
 
-    public static func from(_ d: Decision, _ s: Snapshot, canSee: Bool = true) -> MenuIconState {
+    public static func from(_ d: Decision, _ s: Snapshot, missing: [MissingPermission] = []) -> MenuIconState {
         if s.mayBeSeen { return .idle }
-        if !canSee { return .blind }
+        if missing.contains(.accessibility) { return .blind }
         if d.level > .none { return .warning }
+        if !missing.isEmpty { return .attention }
         return s.live.isEmpty ? .idle : .live
     }
 }

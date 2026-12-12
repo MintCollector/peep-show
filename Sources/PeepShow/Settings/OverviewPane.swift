@@ -21,6 +21,21 @@ struct OverviewPane: View {
                 Spacer()
             }
 
+            if !model.missing.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    SectionLabel(text: "Missing permissions")
+                    Card {
+                        ForEach(model.missing, id: \.self) { permission in
+                            SettingRow(title: permission.title, detail: permission.detail) {
+                                IconTile(symbol: permission.symbol, tint: Theme.Tint.missing, size: 32)
+                            } trailing: {
+                                Button("Allow…") { model.allow(permission) }.buttonStyle(.borderedProminent)
+                            }
+                        }
+                    }
+                }
+            }
+
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 SectionLabel(text: "Right now")
                 LazyVGrid(columns: columns, spacing: Theme.Space.m) {
