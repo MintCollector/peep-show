@@ -176,10 +176,10 @@ extension Sensor {
 
     var detail: String {
         switch self {
-        case .camera: "Any app turns on a camera."
-        case .mic: "Any app records from a mic. A private tab's sound can reach the call."
-        case .screen: "Any app shares or records your screen: Zoom, Teams, Meet, QuickTime."
-        case .vnc: "Someone connects with Apple Screen Sharing."
+        case .camera: "Any app using a camera"
+        case .mic: "Any app recording sound"
+        case .screen: "Zoom, Teams, Meet, QuickTime…"
+        case .vnc: "Someone viewing this Mac"
         }
     }
 
@@ -276,25 +276,61 @@ struct LabeledRow<Content: View>: View {
     }
 }
 
-/// Which warning a trigger sets off.
-struct LevelPicker: View {
+/// Levels side by side, quietest first. The chosen one fills with its banner's colour, so Warn and
+/// Critical never look alike.
+struct LevelControl: View {
     @ObservedObject var model: AppModel
-    let sensor: Sensor
-    /// Adds each level's banner colour to its name.
-    var showsColor = false
-
-    private var level: Binding<Level> {
-        Binding(get: { model.settings.level(for: sensor) }, set: { v in model.update { $0.levels[sensor] = v } })
-    }
+    let label: String
+    var levels: [Level] = [.none, .gentle, .full]
+    @Binding var selection: Level
 
     var body: some View {
-        Picker("\(sensor.title) warning", selection: level) {
-            ForEach([Level.full, .gentle], id: \.self) { level in
-                Text(showsColor ? "\(level.title) (\(model.settings.style(for: level).color.title))" : level.title).tag(level)
+        HStack(spacing: 2) {
+            ForEach(levels, id: \.self) { level in
+                let chosen = selection == level
+                Button { selection = level } label: {
+                    HStack(spacing: 4) {
+                        if let symbol = level.symbol { Image(systemName: symbol).font(.system(size: 10, weight: .bold)) }
+                        // Sized for the bold text, so nothing shifts when the choice changes.
+                        Text(level.title).font(.callout.weight(.semibold)).hidden()
+                            .overlay { Text(level.title).font(.callout.weight(chosen ? .semibold : .regular)).fixedSize() }
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .foregroundStyle(chosen && level != .none ? AnyShapeStyle(.white) : AnyShapeStyle(chosen ? .primary : .secondary))
+                    .background {
+                        if chosen {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(model.tint(for: level))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(label): \(level.title)")
+                .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+        .padding(2)
+        .background(.quaternary.opacity(0.7), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .animation(.easeOut(duration: 0.12), value: selection)
+    }
+}
+
+extension AppModel {
+    /// A level's banner colour; grey for Off.
+    func tint(for level: Level) -> Color {
+        level == .none ? Color.secondary.opacity(0.3) : settings.style(for: level).color.swiftUI
+    }
+
+    /// A trigger's level, with `none` for a trigger that's off. Turning it off remembers its level.
+    func triggerLevel(_ sensor: Sensor) -> Binding<Level> {
+        Binding(get: { self.settings.isEnabled(sensor) ? self.settings.level(for: sensor) : .none },
+                set: { level in
+                    self.update {
+                        $0.enabled[sensor] = level != .none
+                        if level != .none { $0.levels[sensor] = level }
+                    }
+                })
     }
 }
 
@@ -325,9 +361,17 @@ struct AppIconView: View {
 extension Level {
     var title: String {
         switch self {
-        case .full: "Full alarm"
-        case .gentle: "Gentle"
-        case .none: "None"
+        case .full: "Critical"
+        case .gentle: "Warn"
+        case .none: "Off"
+        }
+    }
+
+    var symbol: String? {
+        switch self {
+        case .full: "light.beacon.max.fill"
+        case .gentle: "bell.fill"
+        case .none: nil
         }
     }
 }

@@ -47,12 +47,11 @@ extension NSWindow {
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case overview, triggers, browsers, warning, general
+    case triggers, browsers, warning, general
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .overview: "Overview"
         case .triggers: "Triggers"
         case .browsers: "Browsers"
         case .warning: "Warning"
@@ -62,7 +61,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .overview: "eye.fill"
         case .triggers: "video.fill"
         case .browsers: "macwindow.on.rectangle"
         case .warning: "exclamationmark.triangle.fill"
@@ -72,7 +70,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var tint: Color {
         switch self {
-        case .overview: Theme.Tint.overview
         case .triggers: Theme.Tint.triggers
         case .browsers: Theme.Tint.browsers
         case .warning: Theme.Tint.warning
@@ -85,7 +82,7 @@ struct SettingsView: View {
     @ObservedObject var model: AppModel
     @State private var section: SettingsSection?
 
-    init(model: AppModel, section: SettingsSection = .overview) {
+    init(model: AppModel, section: SettingsSection = .triggers) {
         self.model = model
         _section = State(initialValue: section)
     }
@@ -104,8 +101,7 @@ struct SettingsView: View {
             .safeAreaInset(edge: .bottom) { statusButton }
             .navigationSplitViewColumnWidth(min: Theme.Layout.sidebar, ideal: Theme.Layout.sidebar, max: 260)
         } detail: {
-            switch section ?? .overview {
-            case .overview: OverviewPane(model: model)
+            switch section ?? .triggers {
             case .triggers: TriggersPane(model: model)
             case .browsers: BrowsersPane(model: model)
             case .warning: WarningPane(model: model)
@@ -128,7 +124,7 @@ struct SettingsView: View {
 
     private var statusButton: some View {
         let s = OverallStatus(model: model)
-        return Button { section = .overview } label: {
+        return Button { section = .triggers } label: {
             HStack(spacing: Theme.Space.s) {
                 Circle().fill(s.tint).frame(width: 8, height: 8)
                 Text(s.text).font(.callout.weight(.medium)).lineLimit(1)
@@ -143,7 +139,7 @@ struct SettingsView: View {
     }
 }
 
-/// One line for the whole app's state, used in the sidebar and the overview.
+/// One line for the whole app's state, used in the sidebar and on the first page.
 @MainActor
 struct OverallStatus {
     let text: String
@@ -174,7 +170,8 @@ struct OverallStatus {
             symbol = "exclamationmark.circle.fill"
         } else {
             text = "Watching"
-            detail = model.snapshot.live.isEmpty ? "Nothing live right now." : "Live: " + Describe.live(model.snapshot.live)
+            let windows = model.snapshot.privateWindows.count
+            detail = windows == 0 ? "No private windows open." : "\(windows) private \(windows == 1 ? "window" : "windows") open."
             tint = Theme.Tint.ok
             symbol = "checkmark.shield.fill"
         }

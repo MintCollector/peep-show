@@ -73,7 +73,7 @@ snapshots:
 	rm -rf build/snapshots
 	PEEPSHOW_SNAPSHOT_DIR=$(CURDIR)/build/snapshots .build/debug/$(APP_NAME)
 
-# Show the installed app's test banner for 5 s (LEVEL=gentle for the gentle one).
+# Show the installed app's test banner for 5 s (LEVEL=warn for the quieter one).
 test-warning:
 	swift -e 'import Foundation; DistributedNotificationCenter.default().postNotificationName(.init("com.jedwards.peepshow.test"), object: "$(or $(LEVEL),full)", userInfo: nil, deliverImmediately: true)'
 

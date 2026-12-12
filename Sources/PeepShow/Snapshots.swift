@@ -8,7 +8,6 @@ import SwiftUI
 enum Snapshots {
     static func run(into dir: String) -> Never {
         let model = AppModel()
-        model.checkMissing()
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         func save(_ view: NSView?, _ name: String) {
             guard let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
@@ -38,6 +37,12 @@ enum Snapshots {
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             save(w.contentView, "welcome-\(mode)")
         }
+        // With whatever this Mac hasn't allowed.
+        model.checkMissing()
+        let missing = window(NSSize(width: 900, height: 640), .aqua)
+        missing.contentView = NSHostingView(rootView: SettingsView(model: model))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        save(missing.contentView?.superview, "missing")
         // Below the fold in the Warning pane.
         let muting = NSHostingView(rootView: MutingCard().padding(24).frame(width: 640).background(Color(nsColor: .windowBackgroundColor)))
         let mutingWindow = NSWindow(contentRect: NSRect(origin: .zero, size: muting.fittingSize), styleMask: [.borderless],

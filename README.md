@@ -25,7 +25,7 @@ Everything is event-driven, so there's no polling loop eating your battery. Two 
 ## Features
 
 - **A banner hidden from capture.** It's drawn with `NSWindow.sharingType = .none` at the highest window level an app can use. Zoom, Meet, QuickTime and screenshots all miss it.
-- **Two warning levels.** *Full alarm* and *Gentle* each get their own colour, size, position, text, flash and sound. Each trigger picks the level it uses.
+- **Two warning levels.** *Warn* and *Critical* each get their own colour, size, position, text, flash and sound. Each trigger is set to Off, Warn or Critical.
 - **Safe wording.** The default text is "Heads up: you're live", so it says nothing awkward even if it somehow got seen.
 - **Optional actions.** When a warning fires, Peep Show can hide and mute the private window, close it, or kill the browser outright. The banner has Hide and Close Windows buttons too. Dismiss asks for how long: 5 minutes, or until next time. It can also wait and do this only if you ignore the warning for a set number of seconds.
 - **Panic shortcut.** ⌃⌥⌘P closes every private window from any app. Change it in Settings > General.
@@ -34,7 +34,7 @@ Everything is event-driven, so there's no polling loop eating your battery. Two 
 - **Pause** for 15 minutes, an hour or until tomorrow. Starts at login.
 
 <p align="center">
-  <img src="docs/images/overview-dark.png" width="49%" alt="Overview">
+  <img src="docs/images/triggers-dark.png" width="49%" alt="Triggers">
   <img src="docs/images/warning-dark.png" width="49%" alt="Warning settings">
 </p>
 
@@ -60,7 +60,7 @@ Other targets:
 make test          # unit tests (Swift Testing)
 make dump          # print what Peep Show sees right now (camera, mic, shares, private windows)
 make snapshots     # render every Settings pane, light and dark, to build/snapshots
-make test-warning  # show the test banner (LEVEL=gentle for the gentle one)
+make test-warning  # show the test banner (LEVEL=warn for the quieter one)
 make icon          # redraw the app icon from Sources/PeepShow/Art/IconArt.swift
 ```
 

@@ -4,7 +4,7 @@ import SwiftUI
 
 struct WarningPane: View {
     @ObservedObject var model: AppModel
-    @State private var editing: Level = .full
+    @State private var editing: Level = .gentle
 
     private func actionDetail(_ a: PrivateWindowAction) -> String {
         switch a {
@@ -44,12 +44,7 @@ struct WarningPane: View {
         Pane {
             PaneHeader(title: "Warning", subtitle: "How each level looks and sounds. Screen shares never see it.")
 
-            Picker("Level", selection: $editing) {
-                ForEach([Level.full, .gentle], id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 300)
+            LevelControl(model: model, label: "Level", levels: [.gentle, .full], selection: $editing)
 
             StylePreview(style: style.wrappedValue, look: look.wrappedValue)
 
@@ -121,7 +116,7 @@ struct WarningPane: View {
                 }
                 HStack {
                     Spacer()
-                    Button("Test \(editing == .full ? "Full Alarm" : "Gentle")") { model.testWarning(level: editing) }
+                    Button("Test \(editing.title)") { model.testWarning(level: editing) }
                         .buttonStyle(.borderedProminent).tint(style.wrappedValue.color.swiftUI)
                 }
             }
@@ -170,9 +165,10 @@ struct WarningPane: View {
 }
 
 /// A mini screen with the banner drawn as it will appear.
-private struct StylePreview: View {
+struct StylePreview: View {
     let style: WarningStyle
     let look: BannerLook
+    var height: CGFloat = 150
 
     private var width: CGFloat {
         switch style.size {
@@ -231,7 +227,7 @@ private struct StylePreview: View {
             .flashing(style.flash)
             .padding(10)
         }
-        .frame(height: 150)
+        .frame(height: height)
     }
 
     private var bold: some View {
@@ -258,6 +254,6 @@ private struct StylePreview: View {
                     .offset(x: x, y: y)
             }
         }
-        .frame(height: 150)
+        .frame(height: height)
     }
 }

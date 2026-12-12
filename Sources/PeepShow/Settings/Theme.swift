@@ -8,7 +8,6 @@ enum Theme {
     }
 
     enum Tint {
-        static let overview = Color.indigo
         static let triggers = Color.blue
         static let browsers = Color.purple
         static let warning = Brand.red
