@@ -17,8 +17,11 @@ final class SettingsWindow {
             NSHostingController(rootView: SettingsView(model: model)), title: "Peep Show",
             style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]) { w in
                 w.toolbarStyle = .unified
-                w.setContentSize(NSSize(width: 900, height: 640))
-                w.setFrameAutosaveName("PeepShowSettings")
+                let room = NSScreen.main?.visibleFrame.size ?? Theme.Layout.window
+                w.setContentSize(NSSize(width: min(Theme.Layout.window.width, room.width),
+                                        height: min(Theme.Layout.window.height, room.height)))
+                // A new name when the default size changes, or the old saved size would win.
+                w.setFrameAutosaveName("PeepShowSettings2")
             }
         window = w
         w.bringToFront()
@@ -47,35 +50,35 @@ extension NSWindow {
 }
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case overview, triggers, browsers, warning, general
+    case triggers, browsers, alerts, permissions, general
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .overview: "Overview"
         case .triggers: "Triggers"
         case .browsers: "Browsers"
-        case .warning: "Warning"
+        case .alerts: "Alerts"
+        case .permissions: "Permissions"
         case .general: "General"
         }
     }
 
     var symbol: String {
         switch self {
-        case .overview: "eye.fill"
         case .triggers: "video.fill"
         case .browsers: "macwindow.on.rectangle"
-        case .warning: "exclamationmark.triangle.fill"
+        case .alerts: "bell.badge.fill"
+        case .permissions: "hand.raised.fill"
         case .general: "gearshape.fill"
         }
     }
 
     var tint: Color {
         switch self {
-        case .overview: Theme.Tint.overview
         case .triggers: Theme.Tint.triggers
         case .browsers: Theme.Tint.browsers
-        case .warning: Theme.Tint.warning
+        case .alerts: Theme.Tint.alerts
+        case .permissions: Theme.Tint.permissions
         case .general: Theme.Tint.general
         }
     }
@@ -85,7 +88,7 @@ struct SettingsView: View {
     @ObservedObject var model: AppModel
     @State private var section: SettingsSection?
 
-    init(model: AppModel, section: SettingsSection = .overview) {
+    init(model: AppModel, section: SettingsSection = .triggers) {
         self.model = model
         _section = State(initialValue: section)
     }
@@ -96,6 +99,11 @@ struct SettingsView: View {
                 HStack(spacing: Theme.Space.m) {
                     IconTile(symbol: s.symbol, tint: s.tint, size: 26)
                     Text(s.title).font(.system(size: 14, weight: .medium))
+                    if s == .permissions, !model.missing.isEmpty {
+                        Spacer()
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.Tint.missing)
+                            .accessibilityLabel("\(model.missing.count) missing")
+                    }
                 }
                 .padding(.vertical, 3)
                 .tag(s)
@@ -104,15 +112,26 @@ struct SettingsView: View {
             .safeAreaInset(edge: .bottom) { statusButton }
             .navigationSplitViewColumnWidth(min: Theme.Layout.sidebar, ideal: Theme.Layout.sidebar, max: 260)
         } detail: {
-            switch section ?? .overview {
-            case .overview: OverviewPane(model: model)
-            case .triggers: TriggersPane(model: model)
-            case .browsers: BrowsersPane(model: model)
-            case .warning: WarningPane(model: model)
-            case .general: GeneralPane(model: model)
+            // Stacked, not inset, so a page never scrolls behind the banner.
+            VStack(spacing: 0) {
+                if !model.missing.isEmpty {
+                    MissingPermissionBanner(missing: model.missing,
+                                            review: section == .permissions ? nil : { section = .permissions })
+                }
+                page
             }
         }
         .frame(minWidth: Theme.Layout.windowMin.width, minHeight: Theme.Layout.windowMin.height)
+    }
+
+    @ViewBuilder private var page: some View {
+        switch section ?? .triggers {
+        case .triggers: TriggersPane(model: model)
+        case .browsers: BrowsersPane(model: model)
+        case .alerts: AlertsPane(model: model)
+        case .permissions: PermissionsPane(model: model)
+        case .general: GeneralPane(model: model)
+        }
     }
 
     private var brand: some View {
@@ -128,7 +147,7 @@ struct SettingsView: View {
 
     private var statusButton: some View {
         let s = OverallStatus(model: model)
-        return Button { section = s.needsAccess ? .general : .overview } label: {
+        return Button { section = .triggers } label: {
             HStack(spacing: Theme.Space.s) {
                 Circle().fill(s.tint).frame(width: 8, height: 8)
                 Text(s.text).font(.callout.weight(.medium)).lineLimit(1)
@@ -143,26 +162,24 @@ struct SettingsView: View {
     }
 }
 
-/// One line for the whole app's state, used in the sidebar and the overview.
+/// One line for the whole app's state, used in the sidebar and on the first page.
 @MainActor
 struct OverallStatus {
     let text: String
     let detail: String
     let tint: Color
     let symbol: String
-    let needsAccess: Bool
 
     init(model: AppModel) {
-        needsAccess = !model.accessibilityGranted
         if let until = model.settings.pauseEnd(now: Date()) {
             text = "Paused"
             detail = "Back on at \(until.formatted(date: .omitted, time: .shortened))."
             tint = Theme.Tint.off
             symbol = "pause.circle.fill"
-        } else if needsAccess {
+        } else if !model.accessibilityGranted {
             text = "Needs Accessibility"
-            detail = "Peep Show can’t see browser windows until you allow it."
-            tint = Theme.Tint.attention
+            detail = Permission.accessibility.detail
+            tint = Theme.Tint.missing
             symbol = "exclamationmark.circle.fill"
         } else if model.decision.level > .none {
             text = "Warning showing"
@@ -171,7 +188,8 @@ struct OverallStatus {
             symbol = "exclamationmark.triangle.fill"
         } else {
             text = "Watching"
-            detail = model.snapshot.live.isEmpty ? "Nothing live right now." : "Live: " + Describe.live(model.snapshot.live)
+            let windows = model.snapshot.privateWindows.count
+            detail = windows == 0 ? "No private windows open." : "\(windows) private \(windows == 1 ? "window" : "windows") open."
             tint = Theme.Tint.ok
             symbol = "checkmark.shield.fill"
         }

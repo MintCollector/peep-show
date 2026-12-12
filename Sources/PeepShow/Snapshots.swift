@@ -24,7 +24,7 @@ enum Snapshots {
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let mode = appearance == .aqua ? "light" : "dark"
             for section in SettingsSection.allCases {
-                let w = window(NSSize(width: 900, height: 640), appearance)
+                let w = window(Theme.Layout.window, appearance)
                 w.contentView = NSHostingView(rootView: SettingsView(model: model, section: section))
                 w.layoutIfNeeded()
                 RunLoop.main.run(until: Date().addingTimeInterval(0.4))
@@ -36,6 +36,20 @@ enum Snapshots {
             w.setContentSize(host.fittingSize)
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             save(w.contentView, "welcome-\(mode)")
+        }
+        for (tab, level) in [(AlertsPane.Tab.appearance, Level.full), (.sound, .gentle), (.actions, .full), (.exceptions, .gentle)] {
+            let w = window(NSSize(width: 760, height: 800), .aqua)
+            w.contentView = NSHostingView(rootView: AlertsPane(model: model, tab: tab, level: level))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            save(w.contentView?.superview, "alerts-\(tab.rawValue)")
+        }
+        // With whatever this Mac hasn't allowed.
+        model.checkMissing()
+        for (section, appearance) in [(SettingsSection.triggers, NSAppearance.Name.aqua), (.permissions, .aqua), (.triggers, .darkAqua)] {
+            let w = window(Theme.Layout.window, appearance)
+            w.contentView = NSHostingView(rootView: SettingsView(model: model, section: section))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            save(w.contentView?.superview, "missing-\(section.rawValue)-\(appearance == .aqua ? "light" : "dark")")
         }
         for (name, style, size) in [("banner-full", WarningStyle.full, NSSize(width: 720, height: 170)),
                                     ("banner-gentle", WarningStyle.gentle, NSSize(width: 720, height: 170)),

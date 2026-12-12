@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `make test-warning` (or any script) can show the test banner: handy for capture checks.
         DistributedNotificationCenter.default().addObserver(forName: .init("com.jedwards.peepshow.test"),
                                                             object: nil, queue: .main) { [weak self] n in
-            let level: Level = (n.object as? String) == "gentle" ? .gentle : .full
+            let level: Level = ["warn", "gentle"].contains(n.object as? String) ? .gentle : .full
             MainActor.assumeIsolated { self?.model.testWarning(level: level) }
         }
         // `pkill` (make install) sends SIGTERM: quit properly so the log streams stop too.

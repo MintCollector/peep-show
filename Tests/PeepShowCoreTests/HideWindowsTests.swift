@@ -58,8 +58,33 @@ private let ardia = "com.ardia.browser|1"
     #expect(!h.isTracking(ardia) && h.isTracking("com.apple.Safari|9"))
 }
 
-@Test func onlyScriptableBrowsersAreSilenced() {
-    #expect(BrowserSoundScript.script(for: "com.ardia.browser")?.contains("incognito of w is true") == true)
-    #expect(BrowserSoundScript.script(for: "com.google.Chrome")?.contains("mode of w is \"incognito\"") == true)
-    #expect(BrowserSoundScript.script(for: "com.apple.Safari") == nil)
+// James: all browsers, not one picked out by name.
+@Test func browsersAreRecognisedByTheirDictionary() {
+    typealias Dialect = BrowserSoundScript.Dialect
+    let execute = #"<command name="execute"><parameter name="javascript"/></command>"#
+    #expect(Dialect(dictionary: execute + #"<property name="mode" description="'normal' or 'incognito'"/>"#) == .mode)
+    #expect(Dialect(dictionary: execute + #"<property name="incognito"/><property name="mode"/>"#) == .incognitoFlag)
+    #expect(Dialect(dictionary: #"<command name="do JavaScript"/>"#) == .windowIDs)
+    // A terminal, and a browser that can't say which windows are private.
+    #expect(Dialect(dictionary: #"<command name="send text"/>"#) == nil)
+    #expect(Dialect(dictionary: execute) == nil)
+}
+
+// A script that walked windows by position once reached normal windows after a hide reordered them.
+@Test func scriptsHoldWindowsByID() {
+    for dialect in [BrowserSoundScript.Dialect.incognitoFlag, .mode, .windowIDs] {
+        for script in [BrowserSoundScript.script(for: "x", dialect), BrowserSoundScript.probe(for: "x", dialect)] {
+            #expect(script.contains("set w to window id") && !script.contains("in windows"))
+        }
+    }
+    #expect(BrowserSoundScript.script(for: "x", .incognitoFlag).contains("if incognito of w is true"))
+    #expect(BrowserSoundScript.script(for: "x", .mode).contains("if mode of w is \"incognito\""))
+    // Safari gets only the private windows' IDs.
+    #expect(BrowserSoundScript.script(for: "x", .windowIDs).contains("in rest of argv"))
+}
+
+@Test func scriptOutcomes() {
+    #expect(BrowserSoundScript.Outcome(output: "done\n") == .done)
+    #expect(BrowserSoundScript.Outcome(output: "off\n") == .javaScriptOff)
+    #expect(BrowserSoundScript.Outcome(output: "") == .failed && BrowserSoundScript.Outcome(output: nil) == .failed)
 }

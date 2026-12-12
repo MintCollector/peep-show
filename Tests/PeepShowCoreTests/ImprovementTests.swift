@@ -5,10 +5,20 @@ import Testing
 // Accessibility switched off: Peep Show is blind, and says so (but never during a share).
 @Test func iconShowsBlindWithoutAccessibility() {
     let s = snap([], [])
-    #expect(MenuIconState.from(.quiet, s, canSee: false) == .blind)
-    #expect(MenuIconState.from(.quiet, s, canSee: true) == .idle)
+    #expect(MenuIconState.from(.quiet, s, missing: [.accessibility, .audioCapture]) == .blind)
+    #expect(MenuIconState.from(.quiet, s, missing: []) == .idle)
     let sharing = snap([zoomShare], [])
-    #expect(MenuIconState.from(.quiet, sharing, canSee: false) == .idle)
+    #expect(MenuIconState.from(.quiet, sharing, missing: [.accessibility]) == .idle)
+}
+
+// Any other missing permission shows too, under a real warning but over "something is live".
+@Test func iconShowsAnyMissingPermission() {
+    let live = snap([LiveSensor(sensor: .mic, app: "us.zoom.xos")], [])
+    for permission in [Permission.audioCapture, .loginItem] {
+        #expect(MenuIconState.from(.quiet, snap([], []), missing: [permission]) == .attention)
+        #expect(MenuIconState.from(.quiet, live, missing: [permission]) == .attention)
+        #expect(MenuIconState.from(.quiet, snap([zoomShare], []), missing: [permission]) == .idle)
+    }
 }
 
 // Panic hotkey: on by default.

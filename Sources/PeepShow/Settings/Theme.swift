@@ -8,10 +8,10 @@ enum Theme {
     }
 
     enum Tint {
-        static let overview = Color.indigo
         static let triggers = Color.blue
         static let browsers = Color.purple
-        static let warning = Brand.red
+        static let alerts = Brand.red
+        static let permissions = Color.teal
         static let general = Color.gray
         static let camera = Color.green
         static let mic = Color.orange
@@ -19,6 +19,8 @@ enum Theme {
         static let vnc = Color.teal
         static let ok = Color.green
         static let attention = Color.orange
+        /// A missing permission. For icons and dots: too pale for text.
+        static let missing = Color.yellow
         static let off = Color.secondary
     }
 
@@ -36,6 +38,8 @@ enum Theme {
 
     enum Layout {
         static let windowMin = CGSize(width: 820, height: 580)
+        /// Tall enough for the whole Warn and Critical cards on the first page.
+        static let window = CGSize(width: 980, height: 800)
         static let sidebar: CGFloat = 210
         static let content: CGFloat = 640
     }

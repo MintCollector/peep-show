@@ -1,3 +1,4 @@
+import AudioToolbox
 import CoreAudio
 import Darwin
 import Foundation
@@ -27,6 +28,26 @@ enum CA {
         var v: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
         return AudioObjectGetPropertyData(obj, &a, 0, nil, &size, &v) == noErr ? v : nil
+    }
+
+    static func float32(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> Float32? {
+        var a = addr(sel, scope)
+        var v: Float32 = 0
+        var size = UInt32(MemoryLayout<Float32>.size)
+        return AudioObjectGetPropertyData(obj, &a, 0, nil, &size, &v) == noErr ? v : nil
+    }
+
+    static func isSettable(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> Bool {
+        var a = addr(sel, scope)
+        var settable: DarwinBoolean = false
+        return AudioObjectHasProperty(obj, &a) && AudioObjectIsPropertySettable(obj, &a, &settable) == noErr && settable.boolValue
+    }
+
+    static func set<T: BitwiseCopyable>(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, _ value: T) -> Bool {
+        guard isSettable(obj, sel, scope) else { return false }
+        var a = addr(sel, scope)
+        var v = value
+        return AudioObjectSetPropertyData(obj, &a, 0, nil, UInt32(MemoryLayout<T>.size), &v) == noErr
     }
 
     static func string(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector) -> String? {
