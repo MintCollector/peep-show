@@ -37,6 +37,15 @@ enum Snapshots {
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             save(w.contentView, "welcome-\(mode)")
         }
+        // Below the fold in the Warning pane.
+        let muting = NSHostingView(rootView: MutingCard().padding(24).frame(width: 640))
+        let mutingWindow = NSWindow(contentRect: NSRect(origin: .zero, size: muting.fittingSize), styleMask: [.borderless],
+                                    backing: .buffered, defer: false)
+        mutingWindow.contentView = muting
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        mutingWindow.setContentSize(muting.fittingSize)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        save(muting, "muting")
         for (name, style, size) in [("banner-full", WarningStyle.full, NSSize(width: 720, height: 170)),
                                     ("banner-gentle", WarningStyle.gentle, NSSize(width: 720, height: 170)),
                                     ("banner-medium", WarningStyle.gentle, NSSize(width: 440, height: 110))] {

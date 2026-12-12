@@ -24,6 +24,8 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Lets Peep Show silence a browser window when it hides it.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Lets Peep Show silence a browser when it hides a window. It never records or keeps any sound.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

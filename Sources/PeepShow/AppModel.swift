@@ -164,7 +164,7 @@ final class AppModel: ObservableObject {
 
     func stop() {
         // Don't leave windows stranded out of view, unless bringing them back could show them.
-        if !snapshot.mayBeSeen { showHiddenWindows() }
+        if !snapshot.mayBeSeen { scanner?.restoreAll() }
         screenMonitor?.stop()
     }
 
@@ -215,9 +215,6 @@ final class AppModel: ObservableObject {
         if next != previous { decision = next }
         // Something just went live: look for private windows now, not at the next poll.
         if old.live.isEmpty && !snapshot.live.isEmpty { scanner?.scheduleRescan() }
-        // Ask before it's needed: the permission prompt mustn't pop up in a share. A live mic or
-        // camera doesn't matter, and some apps (a wake-word listener) keep the mic on all day.
-        if !snapshot.mayBeSeen, !snapshot.privateWindows.isEmpty { scanner?.askForSound() }
         if next.level != previous.level || snapshot.live.count != old.live.count {
             log.debug("level=\(String(describing: next.level), privacy: .public) live=\(self.snapshot.live.count, privacy: .public) private=\(self.snapshot.privateWindows.count, privacy: .public) ax=\(self.accessibilityGranted, privacy: .public)")
         }

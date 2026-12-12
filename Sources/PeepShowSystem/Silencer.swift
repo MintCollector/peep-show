@@ -1,0 +1,173 @@
+import AppKit
+import AudioToolbox
+import CoreAudio
+import PeepShowCore
+
+/// Silences a browser whose private windows were just hidden, by the narrowest means that works:
+/// its private tabs, else the whole browser, else the whole Mac. Never shows a permission prompt:
+/// a call or a share may be live. `SoundSetup` asks ahead of time.
+final class Silencer: @unchecked Sendable {
+    private enum Means {
+        case tabs, browser, mac
+        /// Nothing is playing and the tabs couldn't be muted: watched in case something starts.
+        case waiting
+    }
+
+    /// Everything below runs here, so a mute and its undo land in the order they were asked for.
+    private let queue = DispatchQueue(label: "peepshow.sound", qos: .userInteractive)
+    private var active: [String: (pid: pid_t, means: Means)] = [:]
+    private var taps: [String: (id: AudioObjectID, processes: Set<AudioObjectID>)] = [:]
+    private let mac = MacMute()
+
+    func silence(_ bundleID: String, pid: pid_t) {
+        queue.async { [self] in
+            if AutomationPermission.status(bundleID) == .allowed, let script = BrowserSoundScript.script(for: bundleID),
+               AppleScript.run(script, BrowserSoundScript.mute) == .done {
+                // A wider mute from before isn't needed any more.
+                widen(bundleID, pid: pid, to: .tabs)
+            } else {
+                muteWidely(bundleID, pid: pid)
+            }
+        }
+    }
+
+    /// Covers sound that started since: a new audio process, a new output device. Cheap.
+    func recheck() {
+        queue.async { [self] in
+            for (id, entry) in active where entry.means != .tabs { muteWidely(id, pid: entry.pid) }
+        }
+    }
+
+    /// Gives the sound back.
+    func release(_ bundleID: String) {
+        queue.async { [self] in undo(bundleID) }
+    }
+
+    /// Gives all sound back and waits for it: for quitting.
+    func releaseAll() {
+        queue.sync { for id in Array(active.keys) { undo(id) } }
+    }
+
+    private func muteWidely(_ id: String, pid: pid_t) {
+        let processes = AudioProcesses.of(app: pid)
+        if AudioCapturePermission.status == .allowed, !processes.isEmpty {
+            if taps[id]?.processes == processes { return widen(id, pid: pid, to: .browser) }
+            if let tap = Self.makeTap(processes) {
+                let old = taps.updateValue((tap, processes), forKey: id)
+                if let old { Self.destroyTap(old.id) }
+                return widen(id, pid: pid, to: .browser)
+            }
+        }
+        // Never cut the person's call for a browser that isn't making a sound.
+        guard active[id]?.means == .mac || AudioProcesses.arePlaying(processes) else {
+            return widen(id, pid: pid, to: .waiting)
+        }
+        mac.mute()
+        widen(id, pid: pid, to: .mac)
+    }
+
+    /// Records how the browser is silenced now and drops any other means.
+    private func widen(_ id: String, pid: pid_t, to means: Means) {
+        active[id] = (pid, means)
+        if means != .browser, let tap = taps.removeValue(forKey: id) { Self.destroyTap(tap.id) }
+        if !active.values.contains(where: { $0.means == .mac }) { mac.restore() }
+    }
+
+    private func undo(_ id: String) {
+        guard let entry = active.removeValue(forKey: id) else { return }
+        if entry.means == .tabs, let script = BrowserSoundScript.script(for: id) {
+            _ = AppleScript.run(script, BrowserSoundScript.unmute)
+        }
+        if let tap = taps.removeValue(forKey: id) { Self.destroyTap(tap.id) }
+        if !active.values.contains(where: { $0.means == .mac }) { mac.restore() }
+    }
+
+    /// A tap that keeps these processes from the speakers. Nothing ever reads what it captures.
+    private static func makeTap(_ processes: Set<AudioObjectID>) -> AudioObjectID? {
+        guard #available(macOS 14.2, *) else { return nil }
+        let description = CATapDescription(stereoMixdownOfProcesses: Array(processes))
+        description.name = "Peep Show mute"
+        description.isPrivate = true
+        description.muteBehavior = .muted
+        var id = AudioObjectID(kAudioObjectUnknown)
+        return AudioHardwareCreateProcessTap(description, &id) == noErr && id != kAudioObjectUnknown ? id : nil
+    }
+
+    private static func destroyTap(_ id: AudioObjectID) {
+        if #available(macOS 14.2, *) { AudioHardwareDestroyProcessTap(id) }
+    }
+}
+
+/// The CoreAudio process objects that play an app's sound. A browser plays from helper processes.
+enum AudioProcesses {
+    static func of(app pid: pid_t) -> Set<AudioObjectID> {
+        Set(CA.ids(CA.system, kAudioHardwarePropertyProcessObjectList).filter {
+            guard let p = CA.uint32($0, kAudioProcessPropertyPID).map({ pid_t(bitPattern: $0) }) else { return false }
+            return p == pid || responsible(for: p) == pid
+        })
+    }
+
+    static func arePlaying(_ processes: Set<AudioObjectID>) -> Bool {
+        processes.contains { (CA.uint32($0, kAudioProcessPropertyIsRunningOutput) ?? 0) != 0 }
+    }
+
+    /// The app macOS holds responsible for a helper. No public call gives it, and the parent
+    /// process doesn't either: Safari's helpers are started by launchd.
+    private static let responsibleFor: (@convention(c) (pid_t) -> pid_t)? = {
+        guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid") else { return nil }
+        return unsafeBitCast(f, to: (@convention(c) (pid_t) -> pid_t).self)
+    }()
+
+    private static func responsible(for pid: pid_t) -> pid_t? { responsibleFor?(pid) }
+}
+
+/// Mutes the Mac's output and puts it back. A device is muted at most once, so turning the sound
+/// back on by hand sticks.
+final class MacMute {
+    private enum Undo { case unmute, volume(Float32), nothing }
+    private var touched: [AudioObjectID: Undo] = [:]
+
+    func mute() {
+        let device = CA.uint32(CA.system, kAudioHardwarePropertyDefaultOutputDevice) ?? 0
+        guard device != 0, touched[device] == nil else { return }
+        let out = kAudioObjectPropertyScopeOutput
+        if CA.isSettable(device, kAudioDevicePropertyMute, out) {
+            if CA.uint32(device, kAudioDevicePropertyMute, out) == 1 { touched[device] = .nothing; return }
+            if CA.set(device, kAudioDevicePropertyMute, out, UInt32(1)) { touched[device] = .unmute; return }
+        }
+        let volume = kAudioHardwareServiceDeviceProperty_VirtualMainVolume
+        if let old = CA.float32(device, volume, out), CA.set(device, volume, out, Float32(0)) {
+            touched[device] = .volume(old)
+        }
+    }
+
+    func restore() {
+        let out = kAudioObjectPropertyScopeOutput
+        for (device, undo) in touched {
+            switch undo {
+            case .unmute: _ = CA.set(device, kAudioDevicePropertyMute, out, UInt32(0))
+            case let .volume(old):
+                let volume = kAudioHardwareServiceDeviceProperty_VirtualMainVolume
+                // Turned up by hand since: leave it.
+                if CA.float32(device, volume, out) == 0 { _ = CA.set(device, volume, out, old) }
+            case .nothing: break
+            }
+        }
+        touched = [:]
+    }
+}
+
+enum AppleScript {
+    /// Runs a script with one argument. It times out by itself.
+    static func run(_ script: String, _ argument: String) -> BrowserSoundScript.Outcome {
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", script, argument]
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return .failed }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return p.terminationStatus == 0 ? .init(output: String(decoding: data, as: UTF8.self)) : .failed
+    }
+}

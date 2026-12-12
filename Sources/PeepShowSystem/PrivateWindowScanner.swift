@@ -29,7 +29,9 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     private enum Home { case workspace(AeroSpace.Window), position(CGPoint) }
     private var homes: [String: Home] = [:]
     private let moves = DispatchQueue(label: "peepshow.moves", qos: .userInteractive)
-    private let sound = BrowserSound()
+    private let sound = Silencer()
+    /// The browsers silenced because they have a hidden window.
+    private var silenced: Set<String> = []
     /// Waiting for a coalesced rescan: these apps, or every app.
     private var pendingApps: Set<pid_t> = []
     private var pendingAll = false
@@ -100,6 +102,12 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         for pid in observers.keys where !pids.contains(pid) { removeObserver(pid) }
         found = found.filter { pids.contains($0.key) }
         for app in apps { scan(app) }
+        let running = Set(apps.compactMap(\.bundleIdentifier))
+        for id in silenced where !running.contains(id) {
+            silenced.remove(id)
+            sound.release(id)
+        }
+        if !silenced.isEmpty { sound.recheck() }
         publish()
     }
 
@@ -127,20 +135,18 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     }
 
     /// Notes which of the windows we hid are still away, and gives the sound back once the
-    /// app has none left.
+    /// app has none left, whether they were brought back or closed.
     private func updateHidden(_ windows: [(window: PrivateWindow, element: AXUIElement)], bundleID: String) {
-        var restored = false
         for (window, element) in windows {
             let id = window.identity
             guard hidden.isTracking(id) else { unseen.remove(id); continue }
             let state = hidden.update(id, away: isAway(element), now: Date())
             if state == .hidden { unseen.insert(id) } else { unseen.remove(id) }
-            if state == .restored { restored = true }
         }
         let open = Set(windows.map(\.window.identity))
         hidden.keep(open, bundleID: bundleID)
         unseen = unseen.filter { !$0.hasPrefix("\(bundleID)|") || open.contains($0) }
-        if restored, !hidden.hasAny(bundleID: bundleID) { sound.unmute([bundleID]) }
+        if !hidden.hasAny(bundleID: bundleID), silenced.remove(bundleID) != nil { sound.release(bundleID) }
     }
 
     /// Only for the few browsers in `toolbarBadges`: walking the tree costs a few dozen AX calls.
@@ -212,8 +218,12 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     /// Makes each window vanish at once and silences its browser's private windows. Nothing closes.
     public func hide(_ windows: [PrivateWindow]) {
         guard !windows.isEmpty else { return }
-        sound.mute(Set(windows.map(\.bundleID)))
         let elements = elements
+        for (id, w) in Dictionary(windows.map { ($0.bundleID, $0) }, uniquingKeysWith: { a, _ in a }) {
+            guard let pid = elements[w.identity]?.pid else { continue }
+            silenced.insert(id)
+            sound.silence(id, pid: pid)
+        }
         for w in windows {
             guard let el = elements[w.identity]?.element else { continue }
             hidden.hide(w.identity, now: Date())
@@ -307,10 +317,11 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         return ids.prefix(Int(count)).map(CGDisplayBounds)
     }
 
-    /// Asks to control the browsers with a private window, so `hide` can silence them. Call only
-    /// when nobody else can see the screen.
-    public func askForSound() {
-        sound.askPermission(for: Set(allFound.map(\.bundleID)))
+    /// For quitting: puts every hidden window back and waits for the sound to come back too.
+    public func restoreAll() {
+        showHidden()
+        silenced = []
+        sound.releaseAll()
     }
 
     /// Kills each app that owns one of these windows at once, like `pkill -9`: no quit request,

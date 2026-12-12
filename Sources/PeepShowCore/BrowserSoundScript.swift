@@ -1,8 +1,7 @@
 import Foundation
 
 /// AppleScript that silences only a browser's private windows, so a call in one of its normal
-/// windows keeps its sound. macOS can only mute a whole app, and a browser plays every window's
-/// sound from one process.
+/// windows keeps its sound. macOS itself can only mute a whole app.
 public enum BrowserSoundScript {
     /// How a browser's AppleScript says a window is private.
     private static let privateTests: [String: String] = {
@@ -16,30 +15,65 @@ public enum BrowserSoundScript {
         ]
     }()
 
-    public static func supports(_ bundleID: String) -> Bool { privateTests[bundleID] != nil }
+    /// The browsers that can be scripted this way.
+    public static var browsers: [String] { privateTests.keys.sorted() }
 
-    /// Runs its first argument as JavaScript in every tab of every private window, and prints how
-    /// many tabs took it. Nil for a browser that can't be scripted this way.
+    /// What running JavaScript in the private tabs came to. Printed by the scripts below.
+    public enum Outcome: String, Sendable {
+        /// Every loaded page in a private tab took it.
+        case done
+        /// The browser's "Allow JavaScript from Apple Events" is off.
+        case javaScriptOff = "off"
+        /// No page to run it in.
+        case noPage = "none"
+        case failed
+
+        public init(output: String?) {
+            self = output.flatMap { Outcome(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? .failed
+        }
+    }
+
+    /// Runs its first argument as JavaScript in every page of every private window. Nil for a
+    /// browser that can't be scripted this way.
     public static func script(for bundleID: String) -> String? {
-        guard let isPrivate = privateTests[bundleID] else { return nil }
-        return """
+        privateTests[bundleID].map { build(bundleID, only: $0, firstPageOnly: false) }
+    }
+
+    /// The same, in just one page of any window: whether the browser lets JavaScript in at all.
+    public static func probe(for bundleID: String) -> String? {
+        privateTests[bundleID].map { _ in build(bundleID, only: "true", firstPageOnly: true) }
+    }
+
+    /// Windows and tabs are held by ID, never by position: hiding a window reorders them, and a
+    /// position would then point at someone's normal window.
+    private static func build(_ bundleID: String, only test: String, firstPageOnly: Bool) -> String {
+        """
         on run argv
-            set n to 0
+            set outcome to "none"
             with timeout of 3 seconds
                 tell application id "\(bundleID)"
-                    repeat with w in windows
-                        if \(isPrivate) then
-                            repeat with t in tabs of w
-                                try
-                                    execute t javascript (item 1 of argv)
-                                    set n to n + 1
-                                end try
+                    repeat with windowID in (get id of every window)
+                        set w to window id (contents of windowID)
+                        if \(test) then
+                            repeat with tabID in (get id of every tab of w)
+                                set t to tab id (contents of tabID) of w
+                                if URL of t starts with "http" then
+                                    try
+                                        execute t javascript (item 1 of argv)
+                                        if outcome is "none" then set outcome to "done"
+                                        \(firstPageOnly ? "return outcome" : "")
+                                    on error number n
+                                        if n is 12 then return "off"
+                                        -- -10000: the tab is asleep, so it's silent.
+                                        if n is not -10000 then set outcome to "failed"
+                                    end try
+                                end if
                             end repeat
                         end if
                     end repeat
                 end tell
             end timeout
-            return n
+            return outcome
         end run
         """
     }

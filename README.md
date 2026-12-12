@@ -79,7 +79,10 @@ Sources/
 - **The hidden banner depends on each meeting app capturing through ScreenCaptureKit.** If an app can see it, add that app under Warning → "Apps that can see hidden windows". Peep Show will then move the banner to a screen that isn't being shared.
 
 - **Hiding moves the window, it doesn't minimise it.** It goes to a screen corner, where a sliver may show, or to a hidden workspace if you run AeroSpace. Bring it back with Show Hidden Windows in the menu. A full-screen window has to leave full screen first, which macOS animates. If a window won't move, it's minimised instead.
-- **Hiding mutes only some browsers.** Sound is paused and muted only in Chromium browsers that can be scripted. You have to allow Peep Show to control the browser, and turn on View > Developer > Allow JavaScript from Apple Events in it. That setting lets any app you've allowed to control the browser run code in its pages. Other windows are hidden but keep playing. A player embedded from another site may keep playing too.
+- **Hiding mutes as little as it can.** It tries the private tabs, then the whole browser, then the whole Mac. Set the first two up ahead of time in Settings > Warning:
+  - *Private tabs* works in most Chromium browsers. It needs permission to control the browser, and View > Developer > Allow JavaScript from Apple Events turned on in it. That setting lets any app you've allowed to control the browser run code in its pages. A player embedded from another site may keep playing.
+  - *Whole browser* needs System Audio Recording, which is how macOS lets one app silence another. Nothing is recorded. A call in that browser goes silent too.
+  - *Whole Mac* needs nothing, but you won't hear your call.
 
 ## Privacy
 

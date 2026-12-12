@@ -63,3 +63,19 @@ private let ardia = "com.ardia.browser|1"
     #expect(BrowserSoundScript.script(for: "com.google.Chrome")?.contains("mode of w is \"incognito\"") == true)
     #expect(BrowserSoundScript.script(for: "com.apple.Safari") == nil)
 }
+
+// A script that walked windows by position once reached normal windows after a hide reordered them.
+@Test func scriptsHoldWindowsAndTabsByID() {
+    for id in BrowserSoundScript.browsers {
+        for script in [BrowserSoundScript.script(for: id)!, BrowserSoundScript.probe(for: id)!] {
+            #expect(script.contains("window id") && script.contains("tab id"))
+            #expect(!script.contains("in windows") && !script.contains("in tabs of"))
+        }
+    }
+}
+
+@Test func scriptOutcomes() {
+    #expect(BrowserSoundScript.Outcome(output: "done\n") == .done)
+    #expect(BrowserSoundScript.Outcome(output: "off\n") == .javaScriptOff)
+    #expect(BrowserSoundScript.Outcome(output: "") == .failed && BrowserSoundScript.Outcome(output: nil) == .failed)
+}
