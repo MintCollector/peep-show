@@ -26,7 +26,7 @@ public final class PrivateWindowScanner: @unchecked Sendable {
     private var hidden = HiddenWindows()
     private var unseen: Set<String> = []
     /// Where each hidden window came from.
-    private enum Home { case workspace(String, window: CGWindowID), position(CGPoint) }
+    private enum Home { case workspace(AeroSpace.Window), position(CGPoint) }
     private var homes: [String: Home] = [:]
     private let moves = DispatchQueue(label: "peepshow.moves", qos: .userInteractive)
     private let sound = BrowserSound()
@@ -237,12 +237,12 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         let place = frame(of: window)
         if let tool = AeroSpace.tool, let id = windowID(of: window) {
             moves.async { [weak self] in
-                let workspace = AeroSpace.workspace(of: id, tool: tool)
-                let moved = workspace != nil && AeroSpace.move(id, to: AeroSpace.awayWorkspace, tool: tool)
+                let home = AeroSpace.find(id, tool: tool)
+                let moved = home.map { AeroSpace.move($0.id, to: AeroSpace.awayWorkspace, tool: tool) } ?? false
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    if moved, let workspace {
-                        self.homes[identity] = .workspace(workspace, window: id)
+                    if moved, let home {
+                        self.homes[identity] = .workspace(home)
                     } else {
                         self.park(window, identity, from: place)
                     }
@@ -288,8 +288,8 @@ public final class PrivateWindowScanner: @unchecked Sendable {
                 AXUIElementSetAttributeValue(el, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
             }
             switch homes.removeValue(forKey: identity) {
-            case let .workspace(name, window)?:
-                if let tool = AeroSpace.tool { moves.sync { _ = AeroSpace.move(window, to: name, tool: tool) } }
+            case let .workspace(home)?:
+                if let tool = AeroSpace.tool { moves.sync { _ = AeroSpace.move(home.id, to: home.workspace, tool: tool) } }
             case var .position(point)?:
                 if let value = AXValueCreate(.cgPoint, &point) {
                     AXUIElementSetAttributeValue(el, kAXPositionAttribute as CFString, value)

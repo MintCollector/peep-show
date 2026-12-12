@@ -13,18 +13,25 @@ enum AeroSpace {
             .first { FileManager.default.isExecutableFile(atPath: $0) }.map(URL.init(fileURLWithPath:))
     }
 
-    /// The workspace a window is on, or nil when AeroSpace doesn't manage it.
-    static func workspace(of window: CGWindowID, tool: URL) -> String? {
-        let list = run(tool, ["list-windows", "--all", "--format", "%{window-id}|%{workspace}"]) ?? ""
-        let prefix = "\(window)|"
-        for line in list.split(separator: "\n") where line.hasPrefix(prefix) {
-            return String(line.dropFirst(prefix.count))
+    /// A window as AeroSpace knows it.
+    struct Window { let id: String, workspace: String }
+
+    /// Finds a window by its window server ID, or nil when AeroSpace doesn't manage it. Some builds
+    /// number windows themselves and give the window server's ID separately.
+    static func find(_ window: CGWindowID, tool: URL) -> Window? {
+        for native in ["%{window-id-native}", "%{window-id}"] {
+            guard let list = run(tool, ["list-windows", "--all", "--format", "\(native)|%{window-id}|%{workspace}"]) else { continue }
+            for line in list.split(separator: "\n") {
+                let fields = line.split(separator: "|", maxSplits: 2).map(String.init)
+                if fields.count == 3, fields[0] == "\(window)" { return Window(id: fields[1], workspace: fields[2]) }
+            }
+            return nil
         }
         return nil
     }
 
-    static func move(_ window: CGWindowID, to workspace: String, tool: URL) -> Bool {
-        run(tool, ["move-node-to-workspace", "--window-id", "\(window)", "--", workspace]) != nil
+    static func move(_ id: String, to workspace: String, tool: URL) -> Bool {
+        run(tool, ["move-node-to-workspace", "--window-id", id, "--", workspace]) != nil
     }
 
     /// The output, or nil when it failed or took over a second.
