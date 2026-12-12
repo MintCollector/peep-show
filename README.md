@@ -80,7 +80,7 @@ Sources/
 
 - **Hiding moves the window, it doesn't minimise it.** It goes to a screen corner, where a sliver may show, or to a hidden workspace if you run AeroSpace. Bring it back with Show Hidden Windows in the menu. A full-screen window has to leave full screen first, which macOS animates. If a window won't move, it's minimised instead.
 - **Hiding mutes as little as it can.** It tries the private tabs, then the whole browser, then the whole Mac. Set the first two up ahead of time in Settings > Warning:
-  - *Private tabs* works in most Chromium browsers. It needs permission to control the browser, and View > Developer > Allow JavaScript from Apple Events turned on in it. That setting lets any app you've allowed to control the browser run code in its pages. A player embedded from another site may keep playing.
+  - *Private tabs* works in any browser that can be scripted: Safari and most Chromium ones. It needs permission to control each browser, and Allow JavaScript from Apple Events turned on in it (View > Developer, or Settings > Developer in Safari). That setting lets any app you've allowed to control the browser run code in its pages. A player embedded from another site may keep playing.
   - *Whole browser* needs System Audio Recording, which is how macOS lets one app silence another. Nothing is recorded. A call in that browser goes silent too.
   - *Whole Mac* needs nothing, but you won't hear your call.
 

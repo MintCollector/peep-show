@@ -222,7 +222,7 @@ public final class PrivateWindowScanner: @unchecked Sendable {
         for (id, w) in Dictionary(windows.map { ($0.bundleID, $0) }, uniquingKeysWith: { a, _ in a }) {
             guard let pid = elements[w.identity]?.pid else { continue }
             silenced.insert(id)
-            sound.silence(id, pid: pid)
+            sound.silence(id, pid: pid, windows: found[pid, default: []].compactMap { windowID(of: $0.element) })
         }
         for w in windows {
             guard let el = elements[w.identity]?.element else { continue }

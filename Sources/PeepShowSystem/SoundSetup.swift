@@ -43,20 +43,28 @@ enum AudioCapturePermission {
 
 /// Checks and asks for what muting needs, ahead of time, from Settings.
 public enum SoundSetup {
-    public enum Browser: Sendable { case notOpen, notAsked, denied, javaScriptOff, noPage, ready }
+    public enum Browser: Sendable {
+        case notOpen, notAsked, denied, javaScriptOff, noPage, ready
+        /// It can't mute single tabs: the whole browser is muted instead.
+        case unsupported
+    }
+
+    /// The browsers installed on this Mac.
+    public static var browsers: [String] { Browsers.installed }
 
     private static let queue = DispatchQueue(label: "peepshow.soundsetup", qos: .userInitiated)
 
     /// How far a browser is set up for muting only its private tabs. Runs an empty script in one
     /// page to see whether the browser allows it. Prompts only when `ask` is true.
     public static func check(_ bundleID: String, ask: Bool, _ done: @escaping @Sendable (Browser) -> Void) {
+        guard let dialect = Browsers.dialect(of: bundleID) else { return done(.unsupported) }
         queue.async {
             let state: Browser = switch AutomationPermission.status(bundleID, ask: ask) {
             case .unknown: .notOpen
             case .notAsked: .notAsked
             case .denied: .denied
             case .allowed:
-                switch BrowserSoundScript.probe(for: bundleID).map({ AppleScript.run($0, "0") }) ?? .failed {
+                switch AppleScript.run(BrowserSoundScript.probe(for: bundleID, dialect), "0") {
                 case .done: .ready
                 case .noPage: .noPage
                 case .javaScriptOff, .failed: .javaScriptOff

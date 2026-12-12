@@ -3,20 +3,31 @@ import Foundation
 /// AppleScript that silences only a browser's private windows, so a call in one of its normal
 /// windows keeps its sound. macOS itself can only mute a whole app.
 public enum BrowserSoundScript {
-    /// How a browser's AppleScript says a window is private.
-    private static let privateTests: [String: String] = {
-        let chromium = "mode of w is \"incognito\""
-        return [
-            "com.ardia.browser": "incognito of w is true",
-            "com.google.Chrome": chromium,
-            "com.brave.Browser": chromium,
-            "com.microsoft.edgemac": chromium,
-            "com.vivaldi.Vivaldi": chromium,
-        ]
-    }()
+    /// How a browser is scripted, read from its own scripting dictionary, so any browser that
+    /// allows it works without being known by name.
+    public enum Dialect: Sendable, Equatable {
+        /// Windows have an `incognito` flag.
+        case incognitoFlag
+        /// Chromium's own: windows have a `mode` of "normal" or "incognito".
+        case mode
+        /// `do JavaScript`. Can't say which windows are private, so it's given their IDs, which
+        /// are the window server's.
+        case windowIDs
 
-    /// The browsers that can be scripted this way.
-    public static var browsers: [String] { privateTests.keys.sorted() }
+        /// Nil for a browser that can't run JavaScript in a tab or single out private windows.
+        public init?(dictionary: String) {
+            func names(_ name: String) -> Bool { dictionary.contains("name=\"\(name)\"") }
+            if names("do JavaScript") {
+                self = .windowIDs
+            } else if names("execute"), names("javascript"), names("incognito") {
+                self = .incognitoFlag
+            } else if names("execute"), names("javascript"), names("mode"), dictionary.contains("incognito") {
+                self = .mode
+            } else {
+                return nil
+            }
+        }
+    }
 
     /// What running JavaScript in the private tabs came to. Printed by the scripts below.
     public enum Outcome: String, Sendable {
@@ -33,43 +44,57 @@ public enum BrowserSoundScript {
         }
     }
 
-    /// Runs its first argument as JavaScript in every page of every private window. Nil for a
-    /// browser that can't be scripted this way.
-    public static func script(for bundleID: String) -> String? {
-        privateTests[bundleID].map { build(bundleID, only: $0, firstPageOnly: false) }
-    }
+    /// Runs its first argument as JavaScript in every page of every private window. The other
+    /// arguments are those windows' IDs, which only `.windowIDs` uses.
+    public static func script(for bundleID: String, _ dialect: Dialect) -> String { build(bundleID, dialect, probe: false) }
 
     /// The same, in just one page of any window: whether the browser lets JavaScript in at all.
-    public static func probe(for bundleID: String) -> String? {
-        privateTests[bundleID].map { _ in build(bundleID, only: "true", firstPageOnly: true) }
-    }
+    public static func probe(for bundleID: String, _ dialect: Dialect) -> String { build(bundleID, dialect, probe: true) }
 
-    /// Windows and tabs are held by ID, never by position: hiding a window reorders them, and a
-    /// position would then point at someone's normal window.
-    private static func build(_ bundleID: String, only test: String, firstPageOnly: Bool) -> String {
-        """
+    /// Windows are held by ID, never by position: hiding a window reorders them, and a position
+    /// would then point at someone's normal window.
+    private static func build(_ bundleID: String, _ dialect: Dialect, probe: Bool) -> String {
+        let windows = dialect == .windowIDs && !probe ? "rest of argv" : "(get id of every window)"
+        let windowID = dialect == .windowIDs ? "((contents of windowID) as integer)" : "(contents of windowID)"
+        let isPrivate = switch dialect {
+        case _ where probe: "true"
+        case .incognitoFlag: "incognito of w is true"
+        case .mode: "mode of w is \"incognito\""
+        case .windowIDs: "true"
+        }
+        // Safari's tabs have no IDs; their window does.
+        let tabs = dialect == .windowIDs ? "tabs of w" : "(get id of every tab of w)"
+        let tab = dialect == .windowIDs ? "(contents of tabRef)" : "tab id (contents of tabRef) of w"
+        let execute = dialect == .windowIDs ? "do JavaScript (item 1 of argv) in t" : "execute t javascript (item 1 of argv)"
+        return """
         on run argv
             set outcome to "none"
             with timeout of 3 seconds
                 tell application id "\(bundleID)"
-                    repeat with windowID in (get id of every window)
-                        set w to window id (contents of windowID)
-                        if \(test) then
-                            repeat with tabID in (get id of every tab of w)
-                                set t to tab id (contents of tabID) of w
-                                if URL of t starts with "http" then
-                                    try
-                                        execute t javascript (item 1 of argv)
-                                        if outcome is "none" then set outcome to "done"
-                                        \(firstPageOnly ? "return outcome" : "")
-                                    on error number n
-                                        if n is 12 then return "off"
-                                        -- -10000: the tab is asleep, so it's silent.
-                                        if n is not -10000 then set outcome to "failed"
-                                    end try
-                                end if
-                            end repeat
-                        end if
+                    repeat with windowID in \(windows)
+                        try
+                            set w to window id \(windowID)
+                            if \(isPrivate) then
+                                repeat with tabRef in \(tabs)
+                                    set t to \(tab)
+                                    set address to URL of t
+                                    if address is not missing value and address starts with "http" then
+                                        try
+                                            \(execute)
+                                            if outcome is "none" then set outcome to "done"
+                                            \(probe ? "return outcome" : "")
+                                        on error message number n
+                                            if n is 12 or message contains "Allow JavaScript" then return "off"
+                                            -- -10000: the tab is asleep, so it's silent.
+                                            if n is not -10000 then set outcome to "failed"
+                                        end try
+                                    end if
+                                end repeat
+                            end if
+                        on error number n
+                            -- -1728: the window has closed since.
+                            if n is not -1728 then set outcome to "failed"
+                        end try
                     end repeat
                 end tell
             end timeout

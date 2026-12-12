@@ -15,14 +15,16 @@ final class Silencer: @unchecked Sendable {
 
     /// Everything below runs here, so a mute and its undo land in the order they were asked for.
     private let queue = DispatchQueue(label: "peepshow.sound", qos: .userInteractive)
-    private var active: [String: (pid: pid_t, means: Means)] = [:]
+    private var active: [String: (pid: pid_t, means: Means, windows: [CGWindowID])] = [:]
     private var taps: [String: (id: AudioObjectID, processes: Set<AudioObjectID>)] = [:]
     private let mac = MacMute()
 
-    func silence(_ bundleID: String, pid: pid_t) {
+    /// `windows`: the browser's private windows.
+    func silence(_ bundleID: String, pid: pid_t, windows: [CGWindowID]) {
         queue.async { [self] in
-            if AutomationPermission.status(bundleID) == .allowed, let script = BrowserSoundScript.script(for: bundleID),
-               AppleScript.run(script, BrowserSoundScript.mute) == .done {
+            active[bundleID] = (pid, active[bundleID]?.means ?? .waiting, windows)
+            if AutomationPermission.status(bundleID) == .allowed, let dialect = Browsers.dialect(of: bundleID),
+               AppleScript.run(BrowserSoundScript.script(for: bundleID, dialect), BrowserSoundScript.mute, windows) == .done {
                 // A wider mute from before isn't needed any more.
                 widen(bundleID, pid: pid, to: .tabs)
             } else {
@@ -68,15 +70,15 @@ final class Silencer: @unchecked Sendable {
 
     /// Records how the browser is silenced now and drops any other means.
     private func widen(_ id: String, pid: pid_t, to means: Means) {
-        active[id] = (pid, means)
+        active[id] = (pid, means, active[id]?.windows ?? [])
         if means != .browser, let tap = taps.removeValue(forKey: id) { Self.destroyTap(tap.id) }
         if !active.values.contains(where: { $0.means == .mac }) { mac.restore() }
     }
 
     private func undo(_ id: String) {
         guard let entry = active.removeValue(forKey: id) else { return }
-        if entry.means == .tabs, let script = BrowserSoundScript.script(for: id) {
-            _ = AppleScript.run(script, BrowserSoundScript.unmute)
+        if entry.means == .tabs, let dialect = Browsers.dialect(of: id) {
+            _ = AppleScript.run(BrowserSoundScript.script(for: id, dialect), BrowserSoundScript.unmute, entry.windows)
         }
         if let tap = taps.removeValue(forKey: id) { Self.destroyTap(tap.id) }
         if !active.values.contains(where: { $0.means == .mac }) { mac.restore() }
@@ -158,11 +160,11 @@ final class MacMute {
 }
 
 enum AppleScript {
-    /// Runs a script with one argument. It times out by itself.
-    static func run(_ script: String, _ argument: String) -> BrowserSoundScript.Outcome {
+    /// Runs a script with some JavaScript and window IDs as its arguments. It times out by itself.
+    static func run(_ script: String, _ javascript: String, _ windows: [CGWindowID] = []) -> BrowserSoundScript.Outcome {
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        p.arguments = ["-e", script, argument]
+        p.arguments = ["-e", script, javascript] + windows.map(String.init)
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return .failed }
