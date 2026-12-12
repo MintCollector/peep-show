@@ -2,8 +2,8 @@ import AppKit
 import PeepShowCore
 import SwiftUI
 
-/// Two steps: what to change (the tabs), then for which level (the selector on the card). The
-/// level stays put between tabs. What both levels share sits in its own card, with no selector.
+/// Two picks on top, what to change and for which level, then a line, then only the options. What
+/// both levels share sits in its own card.
 struct AlertsPane: View {
     enum Tab: String, CaseIterable {
         case appearance, sound, actions, exceptions
@@ -31,41 +31,50 @@ struct AlertsPane: View {
     }
 
     var body: some View {
-        Pane {
+        VStack(spacing: 0) {
+            top
+            Divider()
+            Pane {
+                switch tab {
+                case .appearance: Card { appearance }
+                case .sound:
+                    Card { levelSound }
+                    shared("For both levels") { sharedSound }
+                case .actions: Card { actions }
+                case .exceptions: exceptions
+                }
+            }
+            // Each tab starts at its top.
+            .id(tab)
+        }
+    }
+
+    /// Everything you pick, above the line. It doesn't scroll, so the level plainly holds for every tab.
+    private var top: some View {
+        let both = tab == .exceptions
+        return VStack(alignment: .leading, spacing: Theme.Space.l) {
             PaneHeader(title: "Alerts", subtitle: "What happens when Peep Show warns you. Screen shares never see it.")
             TabStrip(selection: $tab)
-            switch tab {
-            case .appearance: levelCard { appearance }
-            case .sound:
-                levelCard { levelSound }
-                shared("For both levels") { sharedSound }
-            case .actions: levelCard { actions }
-            case .exceptions: exceptions
+            HStack {
+                LevelControl(model: model, label: "Level", levels: [.gentle, .full], selection: $level)
+                    .disabled(both).opacity(both ? 0.4 : 1).saturation(both ? 0 : 1)
+                Spacer()
+                if both {
+                    Text("Exceptions cover both levels").font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Button("Test \(level.title)") { model.testWarning(level: level) }
+                }
             }
+            .frame(height: 28)
         }
+        .padding(.horizontal, 32)
+        .padding(.top, 28)
+        .padding(.bottom, Theme.Space.l)
+        .frame(maxWidth: Theme.Layout.content)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: Cards
-
-    /// Settings of one level, edged in its colour, with the selector on top.
-    private func levelCard(@ViewBuilder _ content: () -> some View) -> some View {
-        let tint = model.tint(for: level)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                LevelControl(model: model, label: "Level", levels: [.gentle, .full], selection: $level)
-                Spacer()
-                Button("Test \(level.title)") { model.testWarning(level: level) }
-            }
-            .padding(.horizontal, Theme.Space.l)
-            .padding(.vertical, Theme.Space.m)
-            .background(tint.opacity(0.14))
-            VStack(alignment: .leading, spacing: Theme.Space.m) { content() }
-                .padding(Theme.Space.l)
-        }
-        .background(.quaternary.opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(tint.opacity(0.6), lineWidth: 1.5))
-    }
 
     private func shared(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
@@ -231,8 +240,8 @@ struct AlertsPane: View {
     }()
 }
 
-/// The page's tabs: an icon over a name. Neutral, so the level's colour
-/// on the card below is the only coloured choice.
+/// The page's tabs: an icon over a name. Neutral, so the level below is
+/// the only coloured choice.
 private struct TabStrip: View {
     @Binding var selection: AlertsPane.Tab
 
