@@ -160,7 +160,7 @@ final class MacMute {
 }
 
 enum AppleScript {
-    /// Runs a script with some JavaScript and window IDs as its arguments. It times out by itself.
+    /// Runs a script with some JavaScript and window IDs as its arguments. Stopped after 4 s.
     static func run(_ script: String, _ javascript: String, _ windows: [CGWindowID] = []) -> BrowserSoundScript.Outcome {
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
@@ -168,6 +168,9 @@ enum AppleScript {
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return .failed }
+        let stop = DispatchWorkItem { p.terminate() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 4, execute: stop)
+        defer { stop.cancel() }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         return p.terminationStatus == 0 ? .init(output: String(decoding: data, as: UTF8.self)) : .failed

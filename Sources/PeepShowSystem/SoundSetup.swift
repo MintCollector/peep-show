@@ -5,8 +5,29 @@ public enum PermissionStatus: Sendable { case allowed, denied, notAsked, unknown
 
 /// Permission to control one browser through AppleScript.
 enum AutomationPermission {
-    /// Blocks until the prompt is answered when `ask` is true. `unknown` when the browser isn't open.
+    private static let lock = NSLock()
+    /// Browsers with a question to macOS still unanswered, so a stuck one isn't asked again.
+    nonisolated(unsafe) private static var waiting: Set<String> = []
+
+    /// `unknown` when the browser isn't open or macOS doesn't answer in time: its call can hang, and
+    /// muting must then go on to the next means. Waits for the person when `ask` is true.
     static func status(_ bundleID: String, ask: Bool = false) -> PermissionStatus {
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty,
+              lock.withLock({ waiting.insert(bundleID).inserted }) else { return .unknown }
+        let answer = Answer()
+        let answered = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            answer.status = read(bundleID, ask: ask)
+            lock.withLock { _ = waiting.remove(bundleID) }
+            answered.signal()
+        }
+        return answered.wait(timeout: .now() + (ask ? 120 : 0.5)) == .success ? answer.status : .unknown
+    }
+
+    /// Written before the semaphore is signalled and read after.
+    private final class Answer: @unchecked Sendable { var status = PermissionStatus.unknown }
+
+    private static func read(_ bundleID: String, ask: Bool) -> PermissionStatus {
         let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
         guard let desc = target.aeDesc else { return .unknown }
         return switch AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, ask) {
@@ -45,6 +66,8 @@ enum AudioCapturePermission {
 public enum SoundSetup {
     public enum Browser: Sendable {
         case notOpen, notAsked, denied, javaScriptOff, noPage, ready
+        /// macOS didn't answer.
+        case noAnswer
         /// It can't mute single tabs: the whole browser is muted instead.
         case unsupported
     }
@@ -60,7 +83,7 @@ public enum SoundSetup {
         guard let dialect = Browsers.dialect(of: bundleID) else { return done(.unsupported) }
         queue.async {
             let state: Browser = switch AutomationPermission.status(bundleID, ask: ask) {
-            case .unknown: .notOpen
+            case .unknown: NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty ? .notOpen : .noAnswer
             case .notAsked: .notAsked
             case .denied: .denied
             case .allowed:

@@ -69,6 +69,7 @@ struct MutingCard: View {
         case nil: ProgressView().controlSize(.small)
         case .ready: Pill(text: "Ready", tint: Theme.Tint.ok)
         case .notOpen: Pill(text: "Open it first", tint: Theme.Tint.off)
+        case .noAnswer: Pill(text: "No answer, check again", tint: Theme.Tint.attention)
         case .noPage: Pill(text: "Open a web page in it", tint: Theme.Tint.off)
         case .notAsked: Pill(text: "Not allowed yet", tint: Theme.Tint.attention)
         case .javaScriptOff: Pill(text: "JavaScript is off", tint: Theme.Tint.attention)
